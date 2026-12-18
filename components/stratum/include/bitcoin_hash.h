@@ -8,6 +8,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Cache complete blocks only. Resume at prefix_bytes = length rounded down to 64.
+void sha256_prefix(const uint8_t *data, size_t length, uint32_t state[8]);
+void sha256_finish(const uint32_t state[8], const uint8_t *p, size_t remaining,
+                   size_t prefix_bytes, uint8_t digest[32]);
 void sha256_digest(const void *data, size_t length, uint8_t digest[32]);
 
 /* State words after one 64-byte block, in CPU byte order. This is the layout

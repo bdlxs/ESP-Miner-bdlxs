@@ -1,19 +1,21 @@
-<form *ngIf="form" [formGroup]="form">
+<form *ngIf="form$ | async as form" [formGroup]="form">
     <div class="card">
-        <p-message *ngIf="settingsUnlocked" severity="warn" styleClass="w-full mb-3 py-4 border-round-xl"
-            text="Custom settings can cause damage & system instability. Only modify these settings if you understand the risks of running outside designed parameters.">
+        <h2>ASIC settings</h2>
+        <p-message *ngIf="settingsUnlocked" severity="warn" styleClass="w-full mb-3"
+            text="Overclocking can damage the ASIC or make it unstable.">
         </p-message>
 
         <div class="field grid p-fluid">
             <ng-container *ngIf="settingsUnlocked">
-                <label for="frequency" class="col-12 md:col-2 md:m-0">Frequency</label>
-                <div class="col-12 md:col-10">
-                    <input pInputText id="frequency" formControlName="frequency" type="number" />
+                <label for="frequency" class="col-12 md:col-3 md:m-0">Frequency (MHz)</label>
+                <div class="col-12 md:col-9">
+                    <input pInputText id="frequency" formControlName="frequency" type="number" step="any" />
+                    <small *ngIf="form.controls['frequency'].invalid">Enter 100–800 MHz.</small>
                 </div>
             </ng-container>
             <ng-container *ngIf="!settingsUnlocked">
-                <label (click)="frequencyDropdown.show()" class="col-12 md:col-2 md:m-0 hover-next-input">Frequency</label>
-                <div class="col-12 md:col-10">
+                <label (click)="frequencyDropdown.show()" class="col-12 md:col-3 md:m-0 hover-next-input">Frequency (MHz)</label>
+                <div class="col-12 md:col-9">
                     <p-select
                         [options]="dropdownFrequency"
                         optionLabel="name"
@@ -27,14 +29,15 @@
 
         <div class="field grid p-fluid">
             <ng-container *ngIf="settingsUnlocked">
-                <label for="coreVoltage" class="col-12 md:col-2 md:m-0">Core Voltage</label>
-                <div class="col-12 md:col-10">
-                    <input pInputText id="coreVoltage" formControlName="coreVoltage" type="number" />
+                <label for="coreVoltage" class="col-12 md:col-3 md:m-0">Core voltage (mV)</label>
+                <div class="col-12 md:col-9">
+                    <input pInputText id="coreVoltage" formControlName="coreVoltage" type="number" step="1" />
+                    <small *ngIf="form.controls['coreVoltage'].invalid">Enter a whole number from {{minMv}} to {{maxMv}} mV.</small>
                 </div>
             </ng-container>
             <ng-container *ngIf="!settingsUnlocked">
-                <label (click)="voltageDropdown.show()" class="col-12 md:col-2 md:m-0 hover-next-input">Core Voltage</label>
-                <div class="col-12 md:col-10">
+                <label (click)="voltageDropdown.show()" class="col-12 md:col-3 md:m-0 hover-next-input">Core voltage (mV)</label>
+                <div class="col-12 md:col-9">
                     <p-select
                         [options]="dropdownVoltage"
                         optionLabel="name"
@@ -56,16 +59,18 @@
             </small>
         </div>
 
+        <h3 class="cooling-title">Fan control</h3>
+        <p *ngIf="thermalPolicy" class="form-hint">{{thermalPolicy}}</p>
         <div class="field-checkbox grid my-2">
-            <div class="col-1 md:col-10 md:flex-order-2">
+            <div class="col-1 md:col-9 md:flex-order-2">
                 <p-checkbox name="autofanspeed" formControlName="autofanspeed" inputId="autofanspeed" [binary]="true"></p-checkbox>
             </div>
-            <label for="autofanspeed" class="col-11 m-0 pl-3 md:col-2 md:flex-order-1 md:p-2">Automatic Fan Control</label>
+            <label for="autofanspeed" class="col-11 m-0 pl-3 md:col-3 md:flex-order-1 md:p-2">Automatic speed</label>
         </div>
 
         <div *ngIf="form.controls['autofanspeed'].value" class="grid p-fluid my-2">
-            <label class="hidden md:flex md:col-2 md:m-0 hover-next-input">Target Temperature</label>
-            <div class="col-12 md:col-10">
+            <label class="hidden md:flex md:col-3 md:m-0 hover-next-input">Target Temperature</label>
+            <div class="col-12 md:col-9">
                 <label class="block mb-1">
                     <span class="md:hidden mr-1">Target Temperature:</span>{{form.controls['temptarget'].value}} °C
                 </label>
@@ -74,25 +79,22 @@
         </div>
 
         <div *ngIf="form.controls['autofanspeed'].value" class="grid p-fluid">
-            <label class="hidden md:flex md:col-2 md:m-0 hover-next-input">Minimum Fan Speed</label>
-            <div class="col-12 md:col-10">
+            <label class="hidden md:flex md:col-3 md:m-0 hover-next-input">Minimum Fan Speed</label>
+            <div class="col-12 md:col-9">
                 <label class="block mb-1">
-                    <span class="md:hidden mr-1">Minimum Fan Speed:</span>{{form.controls['minfanspeed'].value}} %
+                    <span class="md:hidden mr-1">Minimum Fan Speed:</span>{{form.controls['minFanSpeed'].value}} %
                 </label>
-                <p-slider [min]="0" [max]="99" formControlName="minfanspeed"></p-slider>
+                <p-slider [min]="0" [max]="99" formControlName="minFanSpeed"></p-slider>
             </div>
         </div>
 
         <div *ngIf="!form.controls['autofanspeed'].value" class="grid p-fluid mt-2">
-            <label class="hidden md:flex md:col-2 md:m-0 hover-next-input">Fan Speed</label>
-            <div class="col-12 md:col-10">
+            <label class="hidden md:flex md:col-3 md:m-0 hover-next-input">Fan Speed</label>
+            <div class="col-12 md:col-9">
                 <label class="block mb-1">
                     <span class="md:hidden mr-1">Fan Speed:</span>{{form.controls['manualFanSpeed'].value}} %
                     <b *ngIf="form.controls['manualFanSpeed'].value < 33" class="text-primary">
-                        Danger: Could Cause Overheating
-                    </b>
-                    <b *ngIf="form.controls['manualFanSpeed'].value == 100" class="text-orange-500 ml-2">
-                        S19 Simulator
+                        Risk of overheating
                     </b>
                 </label>
                 <p-slider formControlName="manualFanSpeed"></p-slider>
@@ -100,28 +102,27 @@
         </div>
     </div>
 
-    <h3 class="mt-5">Display</h3>
-
     <div class="card">
+        <h2>Display</h2>
         <div class="field grid p-fluid">
-            <label (click)="displayDropdown.show()" class="col-12 md:col-2 md:m-0 hover-next-input">Type</label>
-            <div class="col-12 md:col-10">
+            <label (click)="displayDropdown.show()" class="col-12 md:col-3 md:m-0 hover-next-input">Type</label>
+            <div class="col-12 md:col-9">
                 <p-select [options]="displays" formControlName="display" #displayDropdown></p-select>
             </div>
         </div>
 
         <div class="field grid p-fluid">
-            <label (click)="rotationDropdown.show()" class="col-12 md:col-2 md:m-0 hover-next-input">Rotation</label>
-            <div class="col-12 md:col-10">
+            <label (click)="rotationDropdown.show()" class="col-12 md:col-3 md:m-0 hover-next-input">Rotation</label>
+            <div class="col-12 md:col-9">
                 <p-select [options]="rotations" formControlName="rotation" #rotationDropdown></p-select>
             </div>
         </div>
 
         <div class="field grid p-fluid">
-            <label class="col-12 md:col-2 hidden md:flex md:m-0 relative hover-next-input">
+            <label class="col-12 md:col-3 hidden md:flex md:m-0 relative hover-next-input">
                 Sleep
             </label>
-            <div class="col-12 md:col-10">
+            <div class="col-12 md:col-9">
                 <label class="block mb-1">
                     <ng-container *ngIf="this.form.controls['displayTimeout'].value == 0">
                         <span class="md:hidden mr-1">Display</span> Always Off
@@ -139,21 +140,20 @@
         </div>
 
         <div class="field-checkbox grid mt-2 mb-0">
-            <div class="col-1 md:col-10 md:flex-order-2">
+            <div class="col-1 md:col-9 md:flex-order-2">
                 <p-checkbox name="invertscreen" formControlName="invertscreen" inputId="invertscreen" [binary]="true"></p-checkbox>
             </div>
-            <label for="invertscreen" class="col-11 m-0 pl-3 md:col-2 md:flex-order-1 md:p-2">Invert Display Colors</label>
+            <label for="invertscreen" class="col-11 m-0 pl-3 md:col-3 md:flex-order-1 md:p-2">Invert Display Colors</label>
         </div>
     </div>
 
-    <h3 class="mt-5">Statistics</h3>
-
     <div class="card">
+        <h2>Statistics</h2>
         <div class="grid p-fluid">
-            <label class="col-12 md:col-2 hidden md:flex md:m-0 relative hover-next-input">
+            <label class="col-12 md:col-3 hidden md:flex md:m-0 relative hover-next-input">
                 Data Logging
             </label>
-            <div class="col-12 md:col-10">
+            <div class="col-12 md:col-9">
                 <label class="block mb-2">
                     <ng-container *ngIf="this.form.controls['statsFrequency'].value == 0">
                         <span class="md:hidden mr-1">Data Logging</span>Disabled
@@ -168,13 +168,13 @@
         </div>
     </div>
 
-    <div class="flex mt-5 gap-3">
+    <div class="form-actions">
         <button pButton [disabled]="!form.dirty || form.invalid" (click)="updateSystem()"
             class="btn btn-primary">Save</button>
 
         <button pButton [disabled]="!savedChanges" (click)="restart()">Restart</button>
 
-        <button *ngIf="settingsUnlocked" pButton pButton="p-button-danger" (click)="toggleOverclockMode(false)"
-            class="p-button-danger" pTooltip="Return to safe preset values only">Disable Overclock Mode</button>
+        <button *ngIf="settingsUnlocked" pButton type="button" (click)="toggleOverclockMode(false)"
+            class="p-button-danger">Restore ASIC defaults and disable overclocking</button>
     </div>
 </form>

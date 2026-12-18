@@ -1,81 +1,84 @@
-<div class="card">
-    <h2>Update</h2>
+<header class="page-header"><h1>Software updates</h1></header>
 
-    <div class="grid">
-        <div class="col-12 xl:col-4">
-            <div class="card h-full">
-                <h5>Current Version: {{(info$ | async)?.version}}</h5>
+<div class="grid release-grid">
+    <div class="col-12 xl:col-4">
+        <div class="card h-full">
+            <h2><i class="pi pi-history" aria-hidden="true"></i>Installed versions</h2>
+            <ng-container *ngIf="info$ | async as info">
+                <p class="form-hint">Firmware <code>{{ info.version }}</code></p>
+                <p class="form-hint">AxeOS <code>{{ info.axeOSVersion }}</code></p>
+                <p *ngIf="info.version !== info.axeOSVersion" role="status">Versions differ. Install both files from the same release.</p>
+            </ng-container>
 
-                <ng-container *ngIf="checkLatestRelease == false; else afterCheck">
-                    <h3>Latest Release: <p-button (onClick)="handleReleaseCheck()">Check</p-button></h3>
+            <ng-container *ngIf="checkLatestRelease == false; else afterCheck">
+                <p-button (onClick)="handleReleaseCheck()">Check for updates</p-button>
 
-                    <app-modal [headline]="'Privacy Warning'">
-                        <p>
-                            Please note, this will connect to <strong>github.com</strong> to check for the latest release.
-                        </p>
-                        <p class="flex gap-2">
-                            <p-checkbox
-                                [(ngModel)]="ignoreReleaseCheckWarning"
-                                [binary]="true"
-                                inputId="ignoreWarning"></p-checkbox>
-                            <label for="ignoreWarning">Don't show again</label>
-                        </p>
-                        <div class="flex gap-3 mt-5">
-                            <p-button (onClick)="continueReleaseCheck(ignoreReleaseCheckWarning)">Continue</p-button>
-                            <p-button styleClass="p-button-secondary" (onClick)="modalComponent.isVisible = false">Cancel</p-button>
+                <app-modal [headline]="'Check for updates'">
+                    <p>
+                        AxeOS will contact GitHub to check for a release.
+                    </p>
+                    <p class="flex gap-2">
+                        <p-checkbox
+                            [(ngModel)]="ignoreReleaseCheckWarning"
+                            [binary]="true"
+                            inputId="ignoreWarning"></p-checkbox>
+                        <label for="ignoreWarning">Don't show again</label>
+                    </p>
+                    <div class="flex gap-3 mt-5">
+                        <p-button (onClick)="continueReleaseCheck(ignoreReleaseCheckWarning)">Continue</p-button>
+                        <p-button styleClass="p-button-secondary" (onClick)="modalComponent.isVisible = false">Cancel</p-button>
+                    </div>
+                </app-modal>
+            </ng-container>
+
+            <ng-template #afterCheck>
+                <ng-container *ngIf="latestRelease$ | async as latestRelease">
+                    <p><a class="underline" target="_blank" rel="noopener" [href]="latestRelease.html_url">{{ latestRelease.name }}</a></p>
+                    <p class="form-hint">Use both files from the same release.</p>
+
+                    <div *ngFor="let asset of latestRelease.assets">
+                        <div *ngIf="asset.name == 'esp-miner.bin'">
+                            <a class="underline" target="_blank" rel="noopener"
+                                [href]="asset.browser_download_url">esp-miner.bin</a>
                         </div>
+                        <div *ngIf="asset.name == 'www.bin'">
+                            <a class="underline" target="_blank" rel="noopener"
+                                [href]="asset.browser_download_url">www.bin</a>
+                        </div>
+                    </div>
+
+                    <button pButton type="button" class="p-button-secondary mt-3" (click)="modalComponent.isVisible = true">
+                        Release notes
+                    </button>
+
+                    <app-modal [headline]="latestRelease.name">
+                        <div [innerHTML]="simpleMarkdownParser(latestRelease.body)"></div>
                     </app-modal>
                 </ng-container>
-
-                <ng-template #afterCheck>
-                    <ng-container *ngIf="latestRelease$ | async as latestRelease">
-                        <h3>Latest Release:
-                            <a style="text-decoration: underline;" target="_blank"
-                            [href]="latestRelease.html_url">{{latestRelease.name}}</a>
-                        </h3>
-
-                        <div class="text-orange-500 mb-3">Download both files for update!</div>
-
-                        <div *ngFor="let asset of latestRelease.assets">
-                            <div *ngIf="asset.name == 'esp-miner.bin'">
-                                <a style="text-decoration: underline;" target="_blank"
-                                    [href]="asset.browser_download_url">esp-miner.bin</a>
-                            </div>
-                            <div *ngIf="asset.name == 'www.bin'">
-                                <a style="text-decoration: underline;" target="_blank"
-                                    [href]="asset.browser_download_url">www.bin</a>
-                            </div>
-                        </div>
-
-                        <a class="text-500 underline block mt-3 cursor-pointer" (click)="modalComponent.isVisible = true">
-                            Release Notes
-                        </a>
-
-                        <app-modal [headline]="latestRelease.name">
-                            <div [innerHTML]="simpleMarkdownParser(latestRelease.body)"></div>
-                        </app-modal>
-                    </ng-container>
-                </ng-template>
-            </div>
+            </ng-template>
         </div>
-        <div class="col-12 lg:col-6 xl:col-4">
-            <div class="card h-full">
-                <h3>Update AxeOS <span *ngIf="websiteUpdateProgress != null">{{websiteUpdateProgress}} %</span></h3>
+    </div>
+    <div class="col-12 lg:col-6 xl:col-4">
+        <div class="card h-full">
+            <h2><i class="pi pi-microchip" aria-hidden="true"></i>Firmware</h2>
+            <p>Install the firmware first. Wait for the miner to restart.</p>
+            <progress *ngIf="firmwareUpdateProgress != null" max="100" [value]="firmwareUpdateProgress" aria-label="Firmware upload"></progress>
+            <p class="form-hint"><code>esp-miner.bin</code> <span *ngIf="firmwareUpdateProgress != null"> · {{ firmwareUpdateProgress === 100 ? 'Verifying…' : firmwareUpdateProgress + '%' }}</span></p>
+            <p-fileupload #firmwareUpload [customUpload]="true" mode="basic" accept=".bin" (uploadHandler)="otaUpdate($event)"
+                [auto]="true" chooseLabel="Select firmware" [disabled]="firmwareUpdateProgress !== null || websiteUpdateProgress !== null"></p-fileupload>
 
-                <p-fileupload #websiteUpload [customUpload]="true" mode="basic" accept=".bin" (uploadHandler)="otaWWWUpdate($event)"
-                    [auto]="true" chooseLabel="Browse"></p-fileupload>
-
-                <small>(www.bin)</small>
-            </div>
         </div>
-        <div class="col-12 lg:col-6 xl:col-4">
-            <div class="card h-full">
-                <h3>Update Firmware <span *ngIf="firmwareUpdateProgress != null">{{firmwareUpdateProgress}} %</span></h3>
-                <p-fileupload #firmwareUpload [customUpload]="true" mode="basic" accept=".bin" (uploadHandler)="otaUpdate($event)"
-                    [auto]="true" chooseLabel="Browse"></p-fileupload>
 
-                <small>(esp-miner.bin)</small>
-            </div>
+    </div>
+    <div class="col-12 lg:col-6 xl:col-4">
+        <div class="card h-full">
+            <h2><i class="pi pi-desktop" aria-hidden="true"></i>AxeOS</h2>
+            <p>After restart, install the matching web interface.</p>
+            <progress *ngIf="websiteUpdateProgress != null" max="100" [value]="websiteUpdateProgress" aria-label="AxeOS upload"></progress>
+            <p class="form-hint"><code>www.bin</code> <span *ngIf="websiteUpdateProgress != null"> · {{ websiteUpdateProgress === 100 ? 'Verifying…' : websiteUpdateProgress + '%' }}</span></p>
+
+            <p-fileupload #websiteUpload [customUpload]="true" mode="basic" accept=".bin" (uploadHandler)="otaWWWUpdate($event)"
+                [auto]="true" chooseLabel="Select interface" [disabled]="firmwareUpdateProgress !== null || websiteUpdateProgress !== null"></p-fileupload>
 
         </div>
     </div>

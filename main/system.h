@@ -5,7 +5,7 @@
 #include "global_state.h"
 
 void SYSTEM_init_system(GlobalState * GLOBAL_STATE);
-void SYSTEM_init_versions(GlobalState * GLOBAL_STATE);
+bool SYSTEM_refresh_web_version(GlobalState *state);
 esp_err_t SYSTEM_init_peripherals(GlobalState * GLOBAL_STATE);
 
 void SYSTEM_notify_accepted_share(GlobalState * GLOBAL_STATE);

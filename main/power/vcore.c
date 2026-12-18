@@ -129,8 +129,8 @@ esp_err_t VCORE_set_voltage(GlobalState * GLOBAL_STATE, float core_voltage)
         uint16_t voltage_domains = GLOBAL_STATE->DEVICE_CONFIG.family.voltage_domains;
         ESP_RETURN_ON_ERROR(TPS546_set_vout(core_voltage * voltage_domains), TAG, "TPS546 set voltage failed!");
     }
-    if (core_voltage == 0.0f && GLOBAL_STATE->DEVICE_CONFIG.asic_enable) {
-        gpio_set_level(GPIO_ASIC_ENABLE, 1);
+    if (GLOBAL_STATE->DEVICE_CONFIG.asic_enable) {
+        ESP_RETURN_ON_ERROR(gpio_set_level(GPIO_ASIC_ENABLE, core_voltage == 0.0f), TAG, "ASIC enable failed");
     }
 
     return ESP_OK;

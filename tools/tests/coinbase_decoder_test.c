@@ -224,7 +224,7 @@ static void test_digibyte(void) {
     assert(mining_network_version_mask(MINING_NETWORK_DIGIBYTE, UINT32_MAX) == 0xfffff0ffu);
     assert(mining_network_version_mask(MINING_NETWORK_BITCOIN, UINT32_MAX) == UINT32_MAX);
     assert(mining_network_version_mask(MINING_NETWORK_DIGIBYTE, 0x1fffe000) == 0x1fffe000);
-    assert(decode_network(btc1, btc2, "e9695791", 4, "account", (mining_network_t)4, true, &result) == ESP_ERR_INVALID_ARG);
+    assert(decode_network(btc1, btc2, "e9695791", 4, "account", MINING_NETWORK_MAX + 1, true, &result) == ESP_ERR_INVALID_ARG);
     for (size_t n = 0; n < strlen(DGB_COINBASE_2); n += 2) {
         char truncated[sizeof(DGB_COINBASE_2)];
         memcpy(truncated, DGB_COINBASE_2, n); truncated[n] = 0;
@@ -232,6 +232,78 @@ static void test_digibyte(void) {
                       DGB_PAYOUT_ADDRESS, true, &result) != ESP_OK);
         free(result.scriptsig);
     }
+}
+
+static void test_bcmonster_networks(void) {
+    const struct {
+        mining_network_t coin;
+        const char *symbol;
+        uint8_t decimals;
+        uint16_t pool, solo;
+        const char *script, *address, *user;
+    } vectors[] = {
+        {MINING_NETWORK_BITCOIN_CASH, "BCH", 8, 3555, 3557,
+         "76a914211b74ca4686f81efda5641767fc84ef16dafe0b88ac",
+         "bitcoincash:qqs3kax2g6r0s8ha54jpwelusnh3dkh7pvu23rzrru",
+         "QQS3KAX2G6R0S8HA54JPWELUSNH3DKH7PVU23RZRRU.worker"},
+        {MINING_NETWORK_BITCOIN_CASH, "BCH", 8, 3555, 3557,
+         "aa20010101010101010101010101010101010101010101010101010101010101010187",
+         "bitcoincash:pvqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszhczagydq",
+         "bitcoincash:pvqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszhczagydq"},
+        {MINING_NETWORK_BITCOIN_CASH_II, "BCH2", 8, 8888, 8890,
+         "a914211b74ca4686f81efda5641767fc84ef16dafe0b87",
+         "bitcoincashii:pqs3kax2g6r0s8ha54jpwelusnh3dkh7pvex4af7l0",
+         "pqs3kax2g6r0s8ha54jpwelusnh3dkh7pvex4af7l0"},
+        {MINING_NETWORK_ECASH, "XEC", 2, 2222, 2224,
+         "76a914211b74ca4686f81efda5641767fc84ef16dafe0b88ac",
+         "ecash:qqs3kax2g6r0s8ha54jpwelusnh3dkh7pv989gee9t",
+         "ecash:qqs3kax2g6r0s8ha54jpwelusnh3dkh7pv989gee9t.worker"},
+        {MINING_NETWORK_BITCOIN_II, "BC2", 8, 7777, 7779,
+         "0014751e76e8199196d454941c45d1b3a323f1433bd6",
+         "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4.worker"},
+        {MINING_NETWORK_FRACTAL_BITCOIN, "FB", 8, 5555, 5557,
+         "a914000000000000000000000000000000000000000087",
+         "31h1vYVSYuKP6AhS86fbRdMw9XHieotbST", "31h1vYVSYuKP6AhS86fbRdMw9XHieotbST.worker"},
+    };
+    for (size_t i = 0; i < sizeof(vectors) / sizeof(*vectors); i++) {
+        mining_network_t coin = vectors[i].coin;
+        const mining_network_params_t *params = mining_network_params(coin);
+        assert(!strcmp(params->symbol, vectors[i].symbol) && params->decimals == vectors[i].decimals);
+        assert(mining_network_resolve_pool(MINING_NETWORK_AUTO, "account.worker", "bcmonster.com", vectors[i].pool) == coin);
+        mining_network_t network = mining_network_resolve_pool(
+            MINING_NETWORK_AUTO, vectors[i].user, "STRATUM.BCMONSTER.COM.", vectors[i].solo);
+        assert(network == coin);
+        assert(mining_network_resolve(MINING_NETWORK_AUTO, vectors[i].user) ==
+               (params->cashaddr_prefix ? coin : MINING_NETWORK_BITCOIN));
+
+        char second[256];
+        snprintf(second, sizeof(second), "072f736c7573682f00000000010100000000000000%02x%s00000000",
+                 (unsigned)(strlen(vectors[i].script) / 2), vectors[i].script);
+        mining_notification_result_t result;
+        assert(decode_network(btc1, second, "e9695791", 4, vectors[i].user, network, true, &result) == ESP_OK);
+        assert(result.network == coin && result.block_height == 25096);
+        assert(result.output_count == 1 && result.total_value_satoshis == 1 && result.user_value_satoshis == 1);
+        assert(result.outputs[0].is_user_output && !strcmp(result.outputs[0].address, vectors[i].address));
+        free(result.scriptsig);
+    }
+    assert(mining_network_resolve_pool(MINING_NETWORK_AUTO, "account", "bcmonster.com.evil.test", 7777) == MINING_NETWORK_BITCOIN);
+    assert(mining_network_resolve_pool(MINING_NETWORK_AUTO, "account", "bcmonster.com", 4446) == MINING_NETWORK_DIGIBYTE);
+    assert(mining_network_resolve_pool(MINING_NETWORK_AUTO, "account", "bcmonster.com", 1113) == MINING_NETWORK_PEERCOIN);
+    assert(mining_network_resolve_pool(MINING_NETWORK_BITCOIN, vectors[0].user, "bcmonster.com", 3555) == MINING_NETWORK_BITCOIN);
+    assert(mining_network_resolve_pool(MINING_NETWORK_AUTO, vectors[0].user, "bcmonster.com", 3333) == MINING_NETWORK_BITCOIN);
+    assert(mining_network_resolve_pool(MINING_NETWORK_AUTO, vectors[0].user, "bcmonster.com", 1234) == MINING_NETWORK_BITCOIN_CASH);
+    assert(mining_network_resolve(MINING_NETWORK_AUTO, "bitcoincash:QQS3KAX2G6R0S8HA54JPWELUSNH3DKH7PVU23RZRRU") == MINING_NETWORK_BITCOIN);
+    assert(mining_network_resolve(MINING_NETWORK_AUTO, "bitcoincash:qqs3kax2g6r0s8ha54jpwelusnh3dkh7pvu23rzrrq") == MINING_NETWORK_BITCOIN);
+    assert(mining_network_resolve(MINING_NETWORK_AUTO, "bitcoincash:qqs3kax2g6r0s8ha54jpwelusnh3dkh7pd0fggmqsa") == MINING_NETWORK_BITCOIN);
+    assert(mining_network_resolve(MINING_NETWORK_AUTO, "bitcoincash:qys3kax2g6r0s8ha54jpwelusnh3dkh7pvnn5x947u") == MINING_NETWORK_BITCOIN);
+    assert(mining_network_resolve(MINING_NETWORK_AUTO, "ecash:pvqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszd99kqr42") == MINING_NETWORK_BITCOIN);
+
+    char normalized[MAX_ADDRESS_STRING_LEN];
+    mining_network_normalize_address(MINING_NETWORK_BITCOIN_CASH, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", normalized, sizeof(normalized));
+    assert(!strcmp(normalized, "bitcoincash:qp3wjpa3tjlj042z2wv7hahsldgwhwy0rq9sywjpyy"));
+    mining_network_normalize_address(MINING_NETWORK_BITCOIN_CASH, "bitcoincash:zqs3kax2g6r0s8ha54jpwelusnh3dkh7pvmqzav9u0",
+                                     normalized, sizeof(normalized));
+    assert(!strcmp(normalized, vectors[0].address));
 }
 
 static void test_addresses_and_output_limit(void) {
@@ -321,12 +393,13 @@ int main(void) {
     test_height_without_chain();
     test_peercoin();
     test_digibyte();
+    test_bcmonster_networks();
     test_addresses_and_output_limit();
     test_p2pk_addresses();
     test_truncation_and_mutation();
 #ifdef COINBASE_COMPARE_RUST
     puts("C/Rust parity: status, height, tag, currency, all displayed outputs and total/user amounts match.");
 #endif
-    puts("Coinbase decoder passed: Bitcoin, Peercoin v1/v3, real BCMonster PPC/DGB jobs, DGB address/algorithm vectors, output cap, truncations and 10000 mutations (ASan/UBSan).");
+    puts("Coinbase decoder passed: Bitcoin, Peercoin v1/v3, BCMonster networks and addresses, output cap, truncations and 10000 mutations (ASan/UBSan).");
     return 0;
 }

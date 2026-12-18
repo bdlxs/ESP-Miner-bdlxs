@@ -15,9 +15,9 @@
 static const char * TAG = "websocket";
 
 static QueueHandle_t log_queue = NULL;
-static int clients[MAX_WEBSOCKET_CLIENTS];
-static int active_clients = 0;
-static SemaphoreHandle_t clients_mutex = NULL;
+static _Atomic int clients[MAX_WEBSOCKET_CLIENTS];
+static _Atomic int active_clients = 0;
+static _Atomic(SemaphoreHandle_t) clients_mutex = NULL;
 
 int log_to_queue(const char *format, va_list args)
 {
@@ -68,6 +68,7 @@ int log_to_queue(const char *format, va_list args)
 
 static esp_err_t add_client(int fd)
 {
+    if (!clients_mutex) return ESP_FAIL;
     if (xSemaphoreTake(clients_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to acquire mutex for adding client");
         return ESP_FAIL;
@@ -97,6 +98,7 @@ static esp_err_t add_client(int fd)
 
 static void remove_client(int fd)
 {
+    if (!clients_mutex) return;
     if (xSemaphoreTake(clients_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
         ESP_LOGE(TAG, "Failed to acquire mutex for removing client");
         return;
@@ -173,9 +175,9 @@ esp_err_t websocket_handler(httpd_req_t *req)
         return ret;
     }
 
-    uint8_t *buf = (uint8_t *)calloc(ws_pkt.len, sizeof(uint8_t));
-    if (buf == NULL) {
-        ESP_LOGE(TAG, "Failed to allocate memory for WebSocket frame buffer");
+    // This endpoint only broadcasts logs. Bound unsolicited client data.
+    uint8_t buf[256];
+    if (ws_pkt.len > sizeof(buf)) {
         remove_client(httpd_req_to_sockfd(req));
         return ESP_FAIL;
     }
@@ -184,21 +186,16 @@ esp_err_t websocket_handler(httpd_req_t *req)
     ret = httpd_ws_recv_frame(req, &ws_pkt, ws_pkt.len);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "WebSocket frame receive failed: %s", esp_err_to_name(ret));
-        free(buf);
         remove_client(httpd_req_to_sockfd(req));
         return ret;
     }
 
     if (ws_pkt.type == HTTPD_WS_TYPE_CLOSE) {
         ESP_LOGI(TAG, "WebSocket close frame received, fd: %d", httpd_req_to_sockfd(req));
-        free(buf);
         remove_client(httpd_req_to_sockfd(req));
         return ESP_OK;
     }
 
-    // TODO: Handle incoming packets here
-
-    free(buf);
     return ESP_OK;
 }
 
@@ -210,25 +207,26 @@ void websocket_task(void *pvParameters)
     log_queue = xQueueCreateWithCaps(MESSAGE_QUEUE_SIZE, sizeof(char*), MALLOC_CAP_SPIRAM);
     if (log_queue == NULL) {
         ESP_LOGE(TAG, "Error creating queue");
-        vTaskDelete(NULL);
+        vTaskDeleteWithCaps(NULL);
         return;
     }
 
-    memset(clients, -1, sizeof(clients));
+    for (int i = 0; i < MAX_WEBSOCKET_CLIENTS; i++) clients[i] = -1;
 
     clients_mutex = xSemaphoreCreateMutex();
     if (clients_mutex == NULL) {
         ESP_LOGE(TAG, "Failed to create clients mutex");
+        vQueueDeleteWithCaps(log_queue);
+        log_queue = NULL;
+        vTaskDeleteWithCaps(NULL);
+        return;
     }
 
     while (true) {
-        if (active_clients == 0) {
-            vTaskDelay(pdMS_TO_TICKS(100));
-            continue;
-        }
-
+        // Drain queued messages even after the last client leaves. With no
+        // subscribers the logger is detached and this task sleeps indefinitely.
         char *message;
-        if (xQueueReceive(log_queue, &message, pdMS_TO_TICKS(1000)) != pdPASS) {
+        if (xQueueReceive(log_queue, &message, portMAX_DELAY) != pdPASS) {
             continue;
         }
 

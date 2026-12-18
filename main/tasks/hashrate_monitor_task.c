@@ -1,4 +1,4 @@
-#include <string.h>
+#include <stdlib.h>
 #include <inttypes.h>
 #include <esp_heap_caps.h>
 #include <math.h>
@@ -38,18 +38,6 @@ static float sum_hashrates(measurement_t * measurement, int asic_count)
         total += measurement[asic_nr].hashrate;
     }
     return total;
-}
-
-static void clear_measurements(GlobalState * GLOBAL_STATE)
-{
-    HashrateMonitorModule * HASHRATE_MONITOR_MODULE = &GLOBAL_STATE->HASHRATE_MONITOR_MODULE;
-
-    int asic_count = GLOBAL_STATE->DEVICE_CONFIG.family.asic_count;
-    int hash_domains = GLOBAL_STATE->DEVICE_CONFIG.family.asic.hash_domains;
-
-    memset(HASHRATE_MONITOR_MODULE->total_measurement, 0, asic_count * sizeof(measurement_t));
-    memset(HASHRATE_MONITOR_MODULE->domain_measurements[0], 0, asic_count * hash_domains * sizeof(measurement_t));
-    memset(HASHRATE_MONITOR_MODULE->error_measurement, 0, asic_count * sizeof(measurement_t));
 }
 
 void update_hashrate(measurement_t * measurement, uint32_t value)
@@ -139,15 +127,28 @@ void hashrate_monitor_task(void *pvParameters)
     int asic_count = GLOBAL_STATE->DEVICE_CONFIG.family.asic_count;
     int hash_domains = GLOBAL_STATE->DEVICE_CONFIG.family.asic.hash_domains;
 
-    HASHRATE_MONITOR_MODULE->total_measurement = heap_caps_malloc(asic_count * sizeof(measurement_t), MALLOC_CAP_SPIRAM);
-    measurement_t* data = heap_caps_malloc(asic_count * hash_domains * sizeof(measurement_t), MALLOC_CAP_SPIRAM);
-    HASHRATE_MONITOR_MODULE->domain_measurements = heap_caps_malloc(asic_count * sizeof(measurement_t*), MALLOC_CAP_SPIRAM);
-    for (size_t asic_nr = 0; asic_nr < asic_count; asic_nr++) {
-        HASHRATE_MONITOR_MODULE->domain_measurements[asic_nr] = data + (asic_nr * hash_domains);
+    // Allocate all counters together. Never publish a partial set to the
+    // result task or HTTP handler, even if external RAM is temporarily full.
+    measurement_t *data = NULL;
+    measurement_t **domains = NULL;
+    while (!data || !domains) {
+        data = heap_caps_calloc((size_t)asic_count * (hash_domains + 2), sizeof(*data), MALLOC_CAP_SPIRAM);
+        domains = heap_caps_calloc(asic_count, sizeof(*domains), MALLOC_CAP_SPIRAM);
+        if (!data || !domains) {
+            free(data);
+            free(domains);
+            data = NULL;
+            domains = NULL;
+            ESP_LOGW(TAG, "Waiting for PSRAM for hashrate counters");
+            vTaskDelay(pdMS_TO_TICKS(POLL_RATE));
+        }
     }
-    HASHRATE_MONITOR_MODULE->error_measurement = heap_caps_malloc(asic_count * sizeof(measurement_t), MALLOC_CAP_SPIRAM);
-
-    clear_measurements(GLOBAL_STATE);
+    HASHRATE_MONITOR_MODULE->total_measurement = data;
+    HASHRATE_MONITOR_MODULE->error_measurement = data + asic_count;
+    for (int i = 0; i < asic_count; i++) {
+        domains[i] = data + 2 * asic_count + i * hash_domains;
+    }
+    HASHRATE_MONITOR_MODULE->domain_measurements = domains;
 
     init_averages();
 
@@ -155,6 +156,10 @@ void hashrate_monitor_task(void *pvParameters)
 
     TickType_t taskWakeTime = xTaskGetTickCount();
     while (1) {
+        if (!GLOBAL_STATE->ASIC_initalized) {
+            vTaskDelayUntil(&taskWakeTime, pdMS_TO_TICKS(POLL_RATE));
+            continue;
+        }
         ASIC_read_registers(GLOBAL_STATE);
 
         vTaskDelay(100 / portTICK_PERIOD_MS);
@@ -180,6 +185,7 @@ void hashrate_monitor_register_read(void *pvParameters, register_type_t register
 
     int asic_count = GLOBAL_STATE->DEVICE_CONFIG.family.asic_count;
 
+    if (!HASHRATE_MONITOR_MODULE->is_initialized) return;
     if (asic_nr >= asic_count) {
         ESP_LOGE(TAG, "Asic nr out of bounds [%d]", asic_nr);
         return;

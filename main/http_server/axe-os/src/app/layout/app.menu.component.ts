@@ -24,22 +24,23 @@ export class AppMenuComponent implements OnInit {
   ngOnInit() {
     this.model = [
       {
-        label: 'Menu',
+        label: 'Mining',
         items: [
-          { label: 'Dashboard', icon: 'pi pi-fw pi-home', routerLink: ['/'] },
+          { label: 'Dashboard', icon: 'pi pi-fw pi-chart-line', routerLink: ['/'] },
           { label: 'Swarm', icon: 'pi pi-fw pi-sitemap', routerLink: ['swarm'] },
           { label: 'Logs', icon: 'pi pi-fw pi-list', routerLink: ['logs'] },
           { label: 'System', icon: 'pi pi-fw pi-wave-pulse', routerLink: ['system'] },
-          { separator: true },
-
           { label: 'Pool', icon: 'pi pi-fw pi-server', routerLink: ['pool'] },
+        ]
+      }, { label: 'Device', items: [
           { label: 'Network', icon: 'pi pi-fw pi-wifi', routerLink: ['network'] },
-          { label: 'Theme', icon: 'pi pi-fw pi-palette', routerLink: ['design'] },
           { label: 'Settings', icon: 'pi pi-fw pi-cog', routerLink: ['settings'] },
+          { label: 'Theme', icon: 'pi pi-fw pi-palette', routerLink: ['design'] },
           { label: 'Update', icon: 'pi pi-fw pi-sync', routerLink: ['update'] },
-          { separator: true },
+        ]
+      }, { label: 'Resources', items: [
 
-          { label: 'Whitepaper', icon: 'pi pi-fw pi-bitcoin', command: () => window.open('/bitcoin.pdf', '_blank') },
+          { label: 'Whitepaper', icon: 'pi pi-fw pi-bitcoin', url: '/bitcoin.pdf', target: '_blank' },
         ]
       }
     ];

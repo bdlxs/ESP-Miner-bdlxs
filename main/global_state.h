@@ -89,8 +89,8 @@ typedef struct
     char firmware_update_filename[20];
     char firmware_update_status[20];
     char * asic_status;
-    char * version;
-    char * axeOSVersion;
+    const char *version;
+    char axeOSVersion[64];
 } SystemModule;
 
 typedef struct
@@ -143,7 +143,7 @@ typedef struct
     // For requests not expecting a response (called notifications), this is null.
     int send_uid;
 
-    bool ASIC_initalized;
+    _Atomic bool ASIC_initalized;
     bool psram_is_available;
 
     int block_height;

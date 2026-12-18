@@ -1,9 +1,23 @@
 # ESP-Miner-bdlglua
 
 Version modifiée d'[ESP-Miner](https://github.com/bitaxeorg/ESP-Miner) **v2.13.2** (firmware AxeOS
-pour Bitaxe), utilisée sur un Bitaxe Gamma 601 (BM1370). Version actuelle : **v3.0.3-bdlglua**.
+pour Bitaxe), utilisée sur un Bitaxe Gamma 601 (BM1370). Version actuelle : **v3.0.6-bdlglua**.
 Le premier commit du dépôt est la v2.13.2 officielle ; le commit suivant contient toutes les
 modifications.
+
+## Repères du projet
+
+| Dossier | Contenu |
+| --- | --- |
+| [boards/](boards/) | Profils NVS des cartes et modèle personnalisé |
+| [doc/](doc/) | [Audit de sécurité](doc/AUDIT_ESP32S3_FR.md), [flash](doc/flashing.md), études et correctifs |
+| [main/](main/) et [components/](components/) | Firmware, interface AxeOS, pilotes et protocole Stratum |
+| [tools/diagnostics/](tools/diagnostics/) | Profils de compilation, collecte et analyse des mesures |
+| [tools/firmware/](tools/firmware/) | Assemblage des images depuis le dossier standard `build/` |
+| [tools/ci/](tools/ci/) et [tools/tests/](tools/tests/) | Tests sur PC, sources de test et données de référence |
+| `build-optimized/` | Compilation locale optimisée avec `idf.py -B build-optimized build` |
+
+Les commandes se lancent à la racine du dépôt. Les deux images OTA sont `esp-miner.bin` et `www.bin`. Après recompilation, les anciennes empreintes SHA-256 ne correspondent plus nécessairement aux fichiers produits.
 
 Principales différences avec la v2.13.2 :
 
@@ -12,7 +26,7 @@ Principales différences avec la v2.13.2 :
 - **Stratum durci** : parseur testé contre des messages de pool invalides, échappement JSON,
   difficulté fractionnaire, envois TCP complets, TCP_NODELAY, masque de version BIP-320.
 - **Rust** (no_std, toolchain Espressif 1.100) pour le décodage du coinbase et le magasin de jobs BM1370.
-- Pools zpool, BCMonster, MiningDutch ; décodage du coinbase Bitcoin, Peercoin, DigiByte.
+- Pools zpool, BCMonster et MiningDutch. Décodage du coinbase pour BTC, PPC, DGB (SHA-256d), BCH, BC2, BCH2, XEC et FB.
 - Interface **AxeOS en Angular 22.3 et TypeScript 7** (préprocesseur `ngp` d'Angular avec correctifs
   locaux, voir [main/http_server/axe-os/README.md](main/http_server/axe-os/README.md)).
 - Historique des démarrages, capture des crashs, statistiques par pool.
@@ -30,6 +44,19 @@ CI GitHub (`.github/workflows`) :
 La configuration d'un build propre vient de `sdkconfig.defaults` ; elle est identique à
 celle du firmware installé.
 
+### BCMonster sur Bitaxe
+
+Dans **Pool**, ouvrez **Primary** ou **Fallback**, puis choisissez un préréglage **BCMonster**.
+Le préréglage utilise **Stratum V1** sur `stratum.bcmonster.com` et le port **Standard** du mode
+choisi (PPLNS ou solo). Saisissez dans **User**
+l'adresse de votre portefeuille pour cette monnaie, suivie si besoin de `.worker`, puis
+enregistrez et redémarrez. Le mode **Auto** reconnaît aussi les ports BCMonster lors d'une
+configuration manuelle. [Guide BCMonster pour Bitaxe](https://bcmonster.com/bitaxe-mining-pool.html)
+
+Pour miner aussi du Namecoin (NMC), choisissez Bitcoin (BTC) et ajoutez une adresse NMC dans
+votre profil BCMonster. Fractal Bitcoin (FB) est disponible en minage direct et en minage
+fusionné avec BTC. [Guide du minage fusionné](https://bcmonster.com/namecoin-merge-mining-pool.html)
+
 Licence : GPL-3.0, comme ESP-Miner (voir [LICENSE](LICENSE)).
 
 ---
@@ -44,7 +71,7 @@ Licence : GPL-3.0, comme ESP-Miner (voir [LICENSE](LICENSE)).
 # ESP-Miner
 esp-miner is open source ESP32 firmware for the [Bitaxe](https://github.com/bitaxeorg/bitaxe)
 
-If you are looking for premade images to load on your Bitaxe, check out the [latest release](https://github.com/bitaxeorg/ESP-Miner/releases/latest) page. Maybe you want [instructions](https://github.com/bitaxeorg/ESP-Miner/blob/master/flashing.md) for loading factory images.
+If you are looking for premade images to load on your Bitaxe, check out the [latest release](https://github.com/bitaxeorg/ESP-Miner/releases/latest) page. Maybe you want [instructions](doc/flashing.md) for loading factory images.
 
 # Bitaxetool
 We also have a command line python tool for flashing Bitaxe and updating the config called Bitaxetool 
@@ -74,12 +101,12 @@ bitaxetool --firmware ./esp-miner-factory-401-v2.4.2.bin
 - Flash just the NVS config to a bitaxe:
 
 ```
-bitaxetool --config ./config-401.cvs
+bitaxetool --config ./boards/config-401.cvs
 ```
 - Flash both a factory image _and_ a config to your Bitaxe: note the settings in the config file will overwrite the config already baked into the factory image:
 
 ```
-bitaxetool --config ./config-401.cvs --firmware ./esp-miner-factory-401-v2.4.2.bin
+bitaxetool --config ./boards/config-401.cvs --firmware ./esp-miner-factory-401-v2.4.2.bin
 ```
 
 ## AxeOS API
@@ -207,7 +234,7 @@ Once the build is done exit out of the docker session and flash the new firmware
 
 At the root of the repository, run:
 ```
-idf.py build && ./merge_bin.sh ./esp-miner-merged.bin
+idf.py build && ./tools/firmware/merge_bin.sh ./esp-miner-merged.bin
 ```
 
 Note: the merge_bin.sh script is a custom script that merges the bootloader, partition table, and the application binary into a single file.
@@ -219,12 +246,12 @@ Note: if using VSCode, you may have to configure the settings.json file to match
 With the bitaxe connected to your computer via USB, run:
 
 ```
-bitaxetool --config ./config-xxx.cvs --firmware ./esp-miner-merged.bin
+bitaxetool --config ./boards/config-xxx.cvs --firmware ./esp-miner-merged.bin
 ```
 
-where xxx is the config file for your hardware version. You can see the list of available config files in the root of the repository.
+where xxx is the config file for your hardware version. You can see the list of available config files in the `boards/` directory.
 
-A custom board version is also possible with `config-custom.cvs`. A custom board needs to be based on an existing `devicemodel` and `asicmodel`.
+A custom board version is also possible with `boards/config-custom.cvs`. A custom board needs to be based on an existing `devicemodel` and `asicmodel`.
 
 **Notes:** 
   - If you are developing within a dev container, you will need to run the bitaxetool command from outside the container. Otherwise, you will get an error about the device not being found.

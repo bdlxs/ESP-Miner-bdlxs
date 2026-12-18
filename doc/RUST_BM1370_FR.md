@@ -86,7 +86,7 @@ cargo clippy --manifest-path components/stratum/rust/Cargo.toml \
     --features asic-protocol --all-targets -- -D warnings
 
 source ~/esp/esp-idf/export.sh
-bash tools/build_bm1370_profiles.sh
+bash tools/diagnostics/build_bm1370_profiles.sh
 ```
 
 Le test du protocole compare les octets de l'ancien algorithme, du codec C et de
@@ -112,7 +112,7 @@ elles activent seulement les mesures de préparation/envoi des travaux. Le champ
 `backend=c` de `work_profile` désigne le lecteur coinbase, et le nouveau champ
 `protocol=c|rust-shadow|rust` désigne le codec ASIC.
 
-Un quatrième mode optionnel, `bash tools/build_bm1370_profiles.sh dual`, compile
+Un quatrième mode optionnel, `bash tools/diagnostics/build_bm1370_profiles.sh dual`, compile
 les lecteurs coinbase et protocole Rust simultanément (`bm1370-dual.bin`, version
 `v2.13.2-ppc-proto-dual`). Ce mode vérifie aussi le lien des deux modules dans une
 bibliothèque unique ; il n'est pas utilisé pour isoler les mesures du protocole.
@@ -126,9 +126,9 @@ dynamique ni la pile.
 Après installation volontaire de l'image choisie :
 
 ```bash
-node tools/capture_coinbase_profile.mjs http://192.168.1.135 \
+node tools/diagnostics/capture_coinbase_profile.mjs http://192.168.1.135 \
     build/bm1370-profiles/device-test/shadow 120 30
-python3 tools/analyze_coinbase_profile.py \
+python3 tools/diagnostics/analyze_coinbase_profile.py \
     build/bm1370-profiles/device-test/shadow/profile.log
 ```
 
@@ -228,7 +228,7 @@ images normales. Les logs/résultats sont dans `build/bm1370-optimization/` :
 même image, pas des chiffres pris dans des images différentes.
 
 ```bash
-python3 tools/analyze_protocol_benchmark.py \
+python3 tools/diagnostics/analyze_protocol_benchmark.py \
     build/bm1370-optimization/bench-v2-live/profile.log --scope esp32s3
 ```
 
@@ -251,7 +251,7 @@ contrôle les paramètres configurés et conserve les erreurs, compteurs et
 statistiques publiques sans identifiants de pool.
 
 ```bash
-python3 tools/analyze_stability_run.py build/bm1370-optimization/stability-1h
+python3 tools/diagnostics/analyze_stability_run.py build/bm1370-optimization/stability-1h
 ```
 
 Un résumé incomplet reste marqué `measuring` ; il ne constitue pas un essai passé.

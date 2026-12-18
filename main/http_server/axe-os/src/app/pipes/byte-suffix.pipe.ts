@@ -28,7 +28,7 @@ export class ByteSuffixPipe implements PipeTransform {
     const suffix = suffixes[power];
 
     if (args?.tickmark) {
-      return scaledValue.toLocaleString(undefined, { useGrouping: false }) + suffix;
+      return scaledValue.toLocaleString('en-US', { useGrouping: false }) + suffix;
     }
     
     if (scaledValue < 10) {

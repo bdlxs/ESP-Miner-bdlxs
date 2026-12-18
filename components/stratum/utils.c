@@ -20,7 +20,7 @@ static const uint8_t hex_val_table[256] = {
 
 size_t bin2hex(const uint8_t *buf, size_t buflen, char *hex, size_t hexlen)
 {
-    if (hexlen <= buflen * 2) {
+    if (!hexlen || buflen > (hexlen - 1) / 2) {
         return 0;
     }
 
@@ -97,16 +97,12 @@ void reverse_32bit_words(const uint8_t src[32], uint8_t dest[32])
 
 void reverse_endianness_per_word(uint8_t data[32])
 {
-    uint32_t *d = (uint32_t *)data;
-
-    d[0] = __builtin_bswap32(d[0]);
-    d[1] = __builtin_bswap32(d[1]);
-    d[2] = __builtin_bswap32(d[2]);
-    d[3] = __builtin_bswap32(d[3]);
-    d[4] = __builtin_bswap32(d[4]);
-    d[5] = __builtin_bswap32(d[5]);
-    d[6] = __builtin_bswap32(d[6]);
-    d[7] = __builtin_bswap32(d[7]);
+    for (size_t i = 0; i < 32; i += 4) {
+        uint32_t word;
+        memcpy(&word, data + i, sizeof(word));
+        word = __builtin_bswap32(word);
+        memcpy(data + i, &word, sizeof(word));
+    }
 }
 
 // static const double truediffone = 26959535291011309493156476344723991336010898738574164086137773096960.0;
@@ -117,22 +113,9 @@ static const double bits64 = 18446744073709551616.0;
 /* Converts a little endian 256 bit value to a double */
 double le256todouble(const void *target)
 {
-    uint64_t *data64;
-    double dcut64;
-
-    data64 = (uint64_t *)(target + 24);
-    dcut64 = *data64 * bits192;
-
-    data64 = (uint64_t *)(target + 16);
-    dcut64 += *data64 * bits128;
-
-    data64 = (uint64_t *)(target + 8);
-    dcut64 += *data64 * bits64;
-
-    data64 = (uint64_t *)(target);
-    dcut64 += *data64;
-
-    return dcut64;
+    uint64_t words[4];
+    memcpy(words, target, sizeof(words));
+    return words[3] * bits192 + words[2] * bits128 + words[1] * bits64 + words[0];
 }
 
 void prettyHex(unsigned char *buf, int len)
@@ -149,14 +132,18 @@ void prettyHex(unsigned char *buf, int len)
 /* Calculate the network difficulty from nBits */
 double networkDifficulty(uint32_t nBits)
 {
-    uint32_t mantissa = nBits & 0x007fffff;  // Extract the mantissa from nBits
-    uint8_t exponent = (nBits >> 24) & 0xff; // Extract the exponent from nBits
-
-    double target = (double) mantissa * pow(256, (exponent - 3)); // Calculate the target value
-
-    double difficulty = (pow(2, 208) * 65535) / target; // Calculate the difficulty
-
-    return difficulty;
+    int size = nBits >> 24;
+#ifdef STRATUM_ZIG_TARGET
+    extern uint32_t compact_mantissa(uint32_t);
+    uint32_t mantissa = compact_mantissa(nBits);
+#else
+    uint32_t mantissa = nBits & 0x007fffff;
+    if ((nBits & 0x00800000) || size > 34 || (size > 33 && mantissa > 255) ||
+        (size > 32 && mantissa > 65535)) return INFINITY;
+    if (size < 3) mantissa >>= 8 * (3 - size);
+#endif
+    if (!mantissa) return INFINITY;
+    return ldexp(65535.0 / mantissa, 208 - 8 * (size > 3 ? size - 3 : 0));
 }
 
 /* Convert a uint64_t value into a truncated string for displaying with its

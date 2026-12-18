@@ -27,13 +27,14 @@ type CombinedData = {
   standalone: false,
   selector: 'app-system',
   templateUrl: './system.component.html',
+  styleUrl: './system.component.scss',
 })
 export class SystemComponent implements OnInit, OnDestroy {
   public incidentHistory$ = defer(() => this.systemService.getIncidentHistory()).pipe(catchError(() => of(null)));
 
   public info$: Observable<ISystemInfo>;
   public asic$: Observable<ISystemASIC>;
-  public combinedData$: Observable<{ info: ISystemInfo, asic: ISystemASIC }>
+  public combinedData$: Observable<TableRow[]>;
 
   private destroy$ = new Subject<void>();
 
@@ -52,7 +53,7 @@ export class SystemComponent implements OnInit, OnDestroy {
     );
 
     this.combinedData$ = combineLatest([this.info$, this.asic$]).pipe(
-      map(([info, asic]) => ({ info, asic }))
+      map(([info, asic]) => this.getSystemRows({ info, asic }))
     );
   }
 
@@ -98,7 +99,13 @@ export class SystemComponent implements OnInit, OnDestroy {
       { label: 'MAC Address', value: data.info.macAddr, class: 'pb-3', isSensitiveData: true },
       { label: 'Free Heap Memory', value: ByteSuffixPipe.transform(data.info.freeHeap)},
       { label: '• Internal', value: ByteSuffixPipe.transform(data.info.freeHeapInternal)},
-      { label: '• Spiram', value: ByteSuffixPipe.transform(data.info.freeHeapSpiram), class: 'pb-3' },
+      ...(data.info.minFreeHeapInternal == null ? [] : [
+        { label: '• Internal minimum', value: ByteSuffixPipe.transform(data.info.minFreeHeapInternal) }
+      ]),
+      ...(data.info.largestBlockInternal == null ? [] : [
+        { label: '• Largest internal block', value: ByteSuffixPipe.transform(data.info.largestBlockInternal) }
+      ]),
+      { label: '• PSRAM', value: ByteSuffixPipe.transform(data.info.freeHeapSpiram), class: 'pb-3' },
       { label: 'Firmware Version', value: data.info.version },
       { label: 'AxeOS Version', value: data.info.axeOSVersion },
       { label: 'ESP-IDF Version', value: data.info.idfVersion },

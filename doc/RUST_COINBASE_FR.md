@@ -69,7 +69,7 @@ espup install --targets esp32s3 --std --name axeos-esp \
     --export-file /tmp/axeos-export-esp.sh
 source /tmp/axeos-export-esp.sh
 source ~/esp/esp-idf/export.sh
-bash tools/build_coinbase_profiles.sh
+bash tools/diagnostics/build_coinbase_profiles.sh
 ```
 
 L'option espup `--std` évite d'installer un second GCC Xtensa : le projet utilise
@@ -106,11 +106,11 @@ les ELF correspondants ; laisser passer le démarrage/reconnexion avant de compa
 plusieurs dizaines de notifications, puis refaire l'essai dans l'ordre inverse.
 
 ```bash
-node tools/capture_coinbase_profile.mjs http://192.168.1.135 \
+node tools/diagnostics/capture_coinbase_profile.mjs http://192.168.1.135 \
     build/coinbase-profiles/device-test/c 240 60
-python3 tools/analyze_coinbase_profile.py build/coinbase-profiles/device-test/c/profile.log
-python3 tools/analyze_coinbase_profile.py /chemin/mesures-c.log
-python3 tools/analyze_coinbase_profile.py /chemin/mesures-rust.log
+python3 tools/diagnostics/analyze_coinbase_profile.py build/coinbase-profiles/device-test/c/profile.log
+python3 tools/diagnostics/analyze_coinbase_profile.py /chemin/mesures-c.log
+python3 tools/diagnostics/analyze_coinbase_profile.py /chemin/mesures-rust.log
 ```
 
 Le collecteur nécessite Node 22 ou plus. Il lit les logs par `/api/ws` et les

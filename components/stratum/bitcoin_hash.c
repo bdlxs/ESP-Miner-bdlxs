@@ -44,12 +44,18 @@ static void sha256_block(uint32_t h[8], const uint8_t block[64])
     h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += k;
 }
 
-void sha256_digest(const void *data, size_t length, uint8_t digest[32])
+void sha256_prefix(const uint8_t *data, size_t length, uint32_t state[8])
+{
+    memcpy(state, sha256_initial, sizeof(sha256_initial));
+    for (; length >= 64; length -= 64, data += 64) sha256_block(state, data);
+}
+
+void sha256_finish(const uint32_t state[8], const uint8_t *p, size_t remaining,
+                   size_t prefix_bytes, uint8_t digest[32])
 {
     uint32_t h[8];
-    memcpy(h, sha256_initial, sizeof(h));
-    const uint8_t *p = data;
-    size_t remaining = length;
+    memcpy(h, state, sizeof(h));
+    const size_t length = prefix_bytes + remaining;
     for (; remaining >= 64; p += 64, remaining -= 64) sha256_block(h, p);
 
     uint8_t tail[128] = {0};
@@ -63,10 +69,24 @@ void sha256_digest(const void *data, size_t length, uint8_t digest[32])
 
     for (int i = 0; i < 8; i++) {
         digest[4 * i] = (uint8_t)(h[i] >> 24);
+#if defined(__XTENSA__)
+        // Extract the middle bytes without touching the shared shift register.
+        uint32_t b1, b2;
+        __asm__("extui %0, %2, 16, 8\n\textui %1, %2, 8, 8"
+                : "=&a"(b1), "=a"(b2) : "a"(h[i]));
+        digest[4 * i + 1] = (uint8_t)b1;
+        digest[4 * i + 2] = (uint8_t)b2;
+#else
         digest[4 * i + 1] = (uint8_t)(h[i] >> 16);
         digest[4 * i + 2] = (uint8_t)(h[i] >> 8);
+#endif
         digest[4 * i + 3] = (uint8_t)h[i];
     }
+}
+
+void sha256_digest(const void *data, size_t length, uint8_t digest[32])
+{
+    sha256_finish(sha256_initial, data, length, 0, digest);
 }
 
 void sha256_midstate(const uint8_t block[64], uint8_t state[32])

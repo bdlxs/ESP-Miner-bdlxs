@@ -4,14 +4,15 @@
     flex-direction: column;
     min-height: 100vh;
     justify-content: space-between;
-    padding: calc(var(--topbar-height) + 2rem) 2rem 2rem;
+    margin-inline-start: var(--main-offset);
+    padding: calc(var(--topbar-height) + var(--page-gutter)) var(--page-gutter) var(--page-gutter);
     transition: margin-left $transitionDuration;
-
-    @media (max-width: 768px) {
-        padding: calc(var(--topbar-height) + 1rem) 1rem 1rem;
-    }
 }
 
 .layout-main {
     flex: 1 1 auto;
+    width: 100%;
+    max-width: 96rem;
+    min-width: 0;
+    margin-inline: auto;
 }

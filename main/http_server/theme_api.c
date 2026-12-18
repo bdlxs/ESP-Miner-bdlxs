@@ -47,34 +47,45 @@ static esp_err_t theme_get_handler(httpd_req_t *req)
 // POST /api/theme handler
 static esp_err_t theme_post_handler(httpd_req_t *req)
 {
+    if (is_network_allowed(req) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+    }
     set_cors_headers(req);
-
-    // Read POST data
     char content[1024];
-    int ret = httpd_req_recv(req, content, sizeof(content) - 1);
-    if (ret <= 0) {
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to read request");
+    if (!req->content_len || req->content_len >= sizeof(content)) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid theme length");
         return ESP_FAIL;
     }
-    content[ret] = '\0';
-
-    cJSON *root = cJSON_Parse(content);
-    if (!root) {
-        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
-        return ESP_FAIL;
+    size_t used = 0;
+    while (used < req->content_len) {
+        int n = httpd_req_recv(req, content + used, req->content_len - used);
+        if (n <= 0) return ESP_FAIL;
+        used += n;
     }
-
-    // Update theme settings
-    cJSON *item;
-    if ((item = cJSON_GetObjectItem(root, "colorScheme")) != NULL) {
-        nvs_config_set_string(NVS_CONFIG_THEME_SCHEME, item->valuestring);
+    content[used] = '\0';
+    cJSON *root = cJSON_ParseWithOpts(content, NULL, true);
+    cJSON *scheme = cJSON_GetObjectItem(root, "colorScheme");
+    cJSON *colors = cJSON_GetObjectItem(root, "accentColors");
+    if (!cJSON_IsObject(root) || (scheme && !cJSON_IsString(scheme)) ||
+        (colors && !cJSON_IsObject(colors))) {
+        cJSON_Delete(root);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid theme");
     }
-    if ((item = cJSON_GetObjectItem(root, "accentColors")) != NULL) {
-        char *colors_str = cJSON_Print(item);
-        nvs_config_set_string(NVS_CONFIG_THEME_COLORS, colors_str);
-        free(colors_str);
+    cJSON *entry;
+    cJSON_ArrayForEach(entry, colors) {
+        if (!cJSON_IsString(entry)) {
+            cJSON_Delete(root);
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid color");
+        }
     }
-
+    char *encoded = colors ? cJSON_PrintUnformatted(colors) : NULL;
+    if (colors && !encoded) {
+        cJSON_Delete(root);
+        return httpd_resp_send_500(req);
+    }
+    if (scheme) nvs_config_set_string(NVS_CONFIG_THEME_SCHEME, scheme->valuestring);
+    if (encoded) nvs_config_set_string(NVS_CONFIG_THEME_COLORS, encoded);
+    cJSON_free(encoded);
     cJSON_Delete(root);
     httpd_resp_sendstr(req, "{\"status\":\"ok\"}");
     return ESP_OK;

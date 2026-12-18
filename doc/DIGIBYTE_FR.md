@@ -61,7 +61,7 @@ Référence amont figée au commit `c5449487c59e09171847255213d2d7b90122207b` :
 Un travail public réel a été récupéré par une connexion `mining.subscribe` à
 `stratum.bcmonster.com:4444`, sans authentification de worker et sans soumettre de
 share sur cette connexion de capture. La fixture
-[`digibyte_bcmonster.json`](tests/fixtures/digibyte_bcmonster.json) inclut les deux
+[`digibyte_bcmonster.json`](../tools/tests/fixtures/digibyte_bcmonster.json) inclut les deux
 parties coinbase, les extranonces, la version d'en-tête, les sorties et des valeurs
 attendues calculées indépendamment en Python. Elle contient notamment les sorties
 OP_RETURN de BCMonster et son paiement Segwit DGB.

@@ -2,7 +2,7 @@
 # Build isolated diagnostic images. Never flashes, edits root sdkconfig, or
 # replaces build/esp-miner.bin / build/www.bin. Run after sourcing ESP-IDF.
 set -euo pipefail
-coinbase_repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+coinbase_repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd -- "$coinbase_repo"
 command -v idf.py >/dev/null || { echo "Source ESP-IDF export.sh first" >&2; exit 1; }
 rustup run axeos-esp rustc --version

@@ -36,7 +36,7 @@ int nvs_set_str(nvs_handle_t,const char *,const char *);
     stubs['test_config.h']='\n'.join('#define '+name+(' "test"' if name in strings else ' 1') for name in sorted(set(re.findall(r'\bCONFIG_\w+',src))))
     for name,content in stubs.items():
         path=work/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(content)
-    common=[os.environ.get('CC','gcc'),'-std=gnu23','-g','-O1','-pthread','-Wall','-Wextra','-Wno-unused-parameter','-Wno-unused-variable','-fsanitize=address,undefined','-fno-omit-frame-pointer','-ffunction-sections','-fdata-sections','-Wl,--gc-sections','-I'+str(work),'-I'+str(ROOT/'main')]
+    common=[os.environ.get('CC','gcc'),'-std=gnu23','-g','-O1','-pthread','-Wall','-Wextra','-Wno-unused-parameter','-Wno-unused-variable','-fsanitize=address,undefined','-fno-omit-frame-pointer','-ffunction-sections','-fdata-sections','-Wl,--gc-sections','-I'+str(work),'-I'+str(ROOT/'main'),'-I'+str(ROOT/'components/stratum/include')]
     env={**os.environ,'ASAN_OPTIONS':'detect_leaks=1:halt_on_error=1','UBSAN_OPTIONS':'halt_on_error=1'}
     if args.case.startswith('nvs') or args.case=='all':
         binary=work/'nvs-test'

@@ -1,26 +1,9 @@
 #loading {
     background-color: var(--maskbg);
 
-    bottom: 0;
     position: fixed;
-    z-index: 9999;
-
-    --padding: 2rem;
-
-    @media (max-width: 768px) {
-        --padding: 1rem;
-    }
-
-    left: var(--padding);
-    right: var(--padding);
-    top: calc(var(--topbar-height) + var(--padding));
-    padding-bottom: calc(var(--topbar-height) + var(--padding));
-
-    ::ng-deep .menuIsVisible & {
-        @media screen and (min-width: 992px) {
-            left: calc(var(--padding) * 2 + var(--sidebar-width));
-        }
-    }
+    inset: var(--topbar-height) 0 0 var(--main-offset);
+    z-index: 996;
 }
 
 figure {
@@ -54,4 +37,8 @@ figure {
     to {
         transform: rotate(360deg);
     }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .icon-fan { animation: none; }
 }

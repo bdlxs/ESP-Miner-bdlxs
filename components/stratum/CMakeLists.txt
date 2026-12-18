@@ -6,6 +6,7 @@ SRCS
     "stratum_api.c"
     "coinbase_decoder.c"
     "segwit_addr.c"
+    "cashaddr.c"
     "base58.c"
     "bitcoin_hash.c"
                     
@@ -60,3 +61,19 @@ endif()
 
 # Project code uses C23 (the ESP-IDF 6 default); ESP-IDF 5.5 itself stays on gnu17.
 target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:C>:-std=gnu23>)
+
+# Zig's C backend lets ESP-IDF GCC select the exact S3 windowed ABI.
+find_program(STRATUM_ZIG zig)
+find_path(STRATUM_ZIG_HEADERS zig.h PATHS /usr/lib/zig /usr/local/lib/zig NO_CMAKE_FIND_ROOT_PATH)
+if(STRATUM_ZIG AND STRATUM_ZIG_HEADERS)
+    set(TARGET_C "${CMAKE_CURRENT_BINARY_DIR}/compact_target.c")
+    add_custom_command(OUTPUT "${TARGET_C}"
+        COMMAND "${STRATUM_ZIG}" build-obj "${CMAKE_CURRENT_SOURCE_DIR}/target.zig"
+                -target xtensa-freestanding -O ReleaseSmall -ofmt=c "-femit-bin=${TARGET_C}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/target.zig" VERBATIM)
+    # zig.h declares platform helpers and Zig emits unused build metadata.
+    set_source_files_properties("${TARGET_C}" PROPERTIES COMPILE_OPTIONS "-Wno-unused-const-variable;-Wno-unused-function")
+    target_sources(${COMPONENT_LIB} PRIVATE "${TARGET_C}")
+    target_include_directories(${COMPONENT_LIB} SYSTEM PRIVATE "${STRATUM_ZIG_HEADERS}")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE STRATUM_ZIG_TARGET=1)
+endif()

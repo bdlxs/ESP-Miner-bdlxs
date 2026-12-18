@@ -1,39 +1,45 @@
-<div class="card" *ngIf="combinedData$ | async as data">
-    <h2>System</h2>
+<header class="page-header"><h1>System</h1></header>
 
-    <div class="card">
-        <table>
-            <tr *ngFor="let row of getSystemRows(data)">
-                <td class="text-500 vertical-align-top white-space-nowrap pr-4" [ngClass]="row.class">{{ row.label }}</td>
-                <td class="vertical-align-top line-break-anywhere" [ngClass]="(row.class || '') + ' ' + (row.valueClass || '')" [attr.sensitive-data]="row.isSensitiveData ? '' : null" [pTooltip]="row.tooltip">{{ row.value }}</td>
-            </tr>
-        </table>
-
-        <button pButton class="btn btn-primary mt-5" (click)="identifyDevice()">
-            Identify device
-        </button>
-    </div>
-</div>
-<div class="card">
-    <h2>Incident history</h2>
-    <ng-container *ngIf="incidentHistory$ | async as history; else noIncidents">
-        <p>Last {{ history.entries.length }} recorded boots, newest first.</p>
-        <p *ngIf="!history.persisted">The latest entry could not be saved to flash.</p>
-        <p *ngIf="!history.crashCaptureEnabled">Crash trace capture is disabled on this firmware.</p>
-        <div *ngFor="let event of history.entries" class="card">
-            <strong>#{{ event.sequence }} · {{ event.reason }}</strong>
-            <p class="mb-0">Boot firmware {{ event.bootVersion }}</p>
-            <details *ngIf="event.pc != null" class="mt-2">
-                <summary>Crash trace</summary>
-                <p *ngIf="event.panic">{{ event.panic }}</p>
-                <p>Task {{ event.task || '—' }} · PC <code>0x{{ event.pc.toString(16) }}</code></p>
-                <p *ngIf="event.elfSha256">Firmware ELF hash <code>{{ event.elfSha256 }}</code></p>
-                <p *ngIf="event.partialTrace">The crash trace is partial.</p>
-                <ol *ngIf="event.backtrace?.length">
-                    <li *ngFor="let address of event.backtrace"><code>0x{{ address.toString(16) }}</code></li>
-                </ol>
-            </details>
+<div class="system-layout">
+    <section class="card" *ngIf="combinedData$ | async as rows">
+        <h2>Device information</h2>
+        <dl class="system-facts">
+            <div *ngFor="let row of rows">
+                <dt [ngClass]="row.class">{{ row.label }}</dt>
+                <dd [ngClass]="(row.class || '') + ' ' + (row.valueClass || '')"
+                    [attr.sensitive-data]="row.isSensitiveData ? '' : null" [pTooltip]="row.tooltip">{{ row.value }}</dd>
+            </div>
+        </dl>
+        <div class="form-actions">
+            <button pButton type="button" class="p-button-secondary" (click)="identifyDevice()">Identify device</button>
         </div>
-    </ng-container>
-    <ng-template #noIncidents><p>Incident history unavailable.</p></ng-template>
+    </section>
+
+    <section class="card">
+        <h2>Incident history</h2>
+        <ng-container *ngIf="incidentHistory$ | async as history; else noIncidents">
+            <p *ngIf="!history.persisted" class="form-hint">The latest boot was not saved to flash.</p>
+            <p *ngIf="!history.crashCaptureEnabled" class="form-hint">Crash capture is disabled.</p>
+            <p *ngIf="!history.entries.length" class="form-hint">No boots recorded.</p>
+            <ol class="incident-list">
+                <li *ngFor="let event of history.entries">
+                    <div class="incident-title">
+                        <strong>{{ event.reason }}</strong>
+                        <span class="form-hint">#{{ event.sequence }} · {{ event.bootVersion }}</span>
+                    </div>
+                    <details *ngIf="event.pc != null">
+                        <summary>Crash trace</summary>
+                        <p *ngIf="event.panic">{{ event.panic }}</p>
+                        <p>Task {{ event.task || '—' }} · PC <code>0x{{ event.pc.toString(16) }}</code></p>
+                        <p *ngIf="event.elfSha256">Firmware ELF hash <code>{{ event.elfSha256 }}</code></p>
+                        <p *ngIf="event.partialTrace">Partial trace.</p>
+                        <ol *ngIf="event.backtrace?.length">
+                            <li *ngFor="let address of event.backtrace"><code>0x{{ address.toString(16) }}</code></li>
+                        </ol>
+                    </details>
+                </li>
+            </ol>
+        </ng-container>
+        <ng-template #noIncidents><p class="form-hint">Incident history unavailable.</p></ng-template>
+    </section>
 </div>

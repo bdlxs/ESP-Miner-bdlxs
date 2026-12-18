@@ -29,10 +29,10 @@ describe('Pool coin selection', () => {
     const component = create();
     expect(component.form.get('stratumCoin')?.value).toBe(0);
     expect(component.form.get('fallbackStratumCoin')?.value).toBe(0);
-    component.form.patchValue({stratumCoin: 3, fallbackStratumCoin: 1});
+    component.form.patchValue({stratumCoin: 7, fallbackStratumCoin: 8});
     const save = vi.spyOn(service, 'updateSystem').mockReturnValue(of(null));
     component.updateSystem();
-    expect(save).toHaveBeenCalledWith('', expect.objectContaining({stratumCoin: 3, fallbackStratumCoin: 1}));
+    expect(save).toHaveBeenCalledWith('', expect.objectContaining({stratumCoin: 7, fallbackStratumCoin: 8}));
     expect(save.mock.calls[0][1]).not.toHaveProperty('stratumPassword');
     expect(save.mock.calls[0][1]).not.toHaveProperty('fallbackStratumPassword');
   });
@@ -48,12 +48,14 @@ describe('Pool coin selection', () => {
 
   it('rejects fractional and out-of-range coin choices', () => {
     const component = create();
-    for (const value of [-1, 4, 2.5]) {
+    for (const value of [-1, 9, 2.5, '4']) {
       component.form.get('stratumCoin')?.setValue(value);
       expect(component.form.get('stratumCoin')?.invalid).toBe(true);
     }
-    component.form.get('stratumCoin')?.setValue(3);
-    expect(component.form.get('stratumCoin')?.valid).toBe(true);
+    for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+      component.form.get('stratumCoin')?.setValue(value);
+      expect(component.form.get('stratumCoin')?.valid).toBe(true);
+    }
   });
 
   it('persists a named profile without a password and loads it into the chosen pool only', () => {
@@ -61,21 +63,21 @@ describe('Pool coin selection', () => {
     localStorage.removeItem(storageKey);
     const component = create();
     try {
-      component.form.patchValue({stratumURL: 'pool.example', stratumPort: 4444, stratumCoin: 3, stratumPassword: 'private-test-value'});
-      component.profileNames.stratum = 'DigiByte';
+      component.form.patchValue({stratumURL: 'pool.example', stratumPort: 8888, stratumCoin: 6, stratumPassword: 'private-test-value'});
+      component.profileNames.stratum = 'Bitcoin Cash II';
       component.saveProfile('stratum');
       const saved = JSON.parse(localStorage.getItem(storageKey)!);
       expect(saved).toHaveLength(1);
-      expect(saved[0].settings).toMatchObject({URL: 'pool.example', Port: 4444, Coin: 3});
+      expect(saved[0].settings).toMatchObject({URL: 'pool.example', Port: 8888, Coin: 6});
       expect(JSON.stringify(saved)).not.toContain('private-test-value');
       expect(saved[0].settings).not.toHaveProperty('Password');
-      component.loadProfile('fallbackStratum', 'DigiByte');
+      component.loadProfile('fallbackStratum', 'Bitcoin Cash II');
       expect(component.form.value).toMatchObject({
         stratumPassword: 'private-test-value', fallbackStratumURL: 'pool.example',
-        fallbackStratumPort: 4444, fallbackStratumCoin: 3, fallbackStratumPassword: ''
+        fallbackStratumPort: 8888, fallbackStratumCoin: 6, fallbackStratumPassword: ''
       });
       expect(component.form.get('fallbackStratumPassword')?.invalid).toBe(true);
-      component.deleteProfile('DigiByte');
+      component.deleteProfile('Bitcoin Cash II');
       expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual([]);
     } finally {
       localStorage.removeItem(storageKey);
@@ -99,6 +101,49 @@ describe('Pool coin selection', () => {
     expect(update).not.toHaveBeenCalled();
     c.onUrlChange('fallbackStratum');
     expect(c.form.get('fallbackStratumTLS')?.value).toBe(1);
+  });
+
+  it('uses the selected BCMonster port and requires a fresh wallet for each role', () => {
+    const c = create();
+    const primary = c.form.get('stratumURL')?.value;
+    const fallbackSelect: HTMLSelectElement = fixture.nativeElement.querySelector('#fallbackStratumPreset');
+    expect([...fallbackSelect.options].map(option => option.value)).toEqual([
+      '', '3333', '1111', '4444', '3555', '7777', '8888', '2222', '5555',
+      '3335', '1113', '4446', '3557', '7779', '8890', '2224', '5557', 'zpool'
+    ]);
+    const fallbackButton: HTMLButtonElement = fixture.nativeElement.querySelector('button[aria-controls="fallbackStratumPanel"]');
+    fallbackButton.click();
+    fixture.detectChanges();
+    expect(fallbackButton.getAttribute('aria-pressed')).toBe('true');
+    expect(fallbackSelect.closest('section')?.hidden).toBe(false);
+    expect(fixture.nativeElement.querySelector('#stratumPanel').hidden).toBe(true);
+    fallbackSelect.value = '2224';
+    fallbackSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(c.form.get('stratumURL')?.value).toBe(primary);
+    expect(c.form.value).toMatchObject({
+      fallbackStratumURL: 'stratum.bcmonster.com', fallbackStratumPort: 2224,
+      fallbackStratumTLS: 0, fallbackStratumUser: '', fallbackStratumPassword: 'x',
+      fallbackStratumCoin: 7, fallbackStratumDecodeCoinbase: true
+    });
+    const saveButton: HTMLButtonElement = fixture.nativeElement.querySelector('button.btn-primary');
+    expect(saveButton.disabled).toBe(true);
+    expect(fallbackSelect.value).toBe('');
+
+    const primarySelect: HTMLSelectElement = fixture.nativeElement.querySelector('#stratumPreset');
+    primarySelect.value = '2222';
+    primarySelect.dispatchEvent(new Event('change'));
+    expect(c.form.value).toMatchObject({
+      stratumURL: 'stratum.bcmonster.com', stratumPort: 2222, stratumCoin: 7, stratumUser: '',
+      fallbackStratumPort: 2224, fallbackStratumCoin: 7
+    });
+
+    primarySelect.value = '5555';
+    primarySelect.dispatchEvent(new Event('change'));
+    expect(c.form.value).toMatchObject({
+      stratumURL: 'stratum.bcmonster.com', stratumPort: 5555, stratumCoin: 8, stratumUser: '',
+      fallbackStratumPort: 2224, fallbackStratumCoin: 7
+    });
   });
 
 });

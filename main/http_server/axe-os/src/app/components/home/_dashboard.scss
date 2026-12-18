@@ -1,0 +1,122 @@
+// Dashboard layout. Kept global so HomeComponent stays within the 2 kB component
+// style budget. The .layout-main prefix keeps the weight of the former
+// encapsulated selectors, so later global rules such as `.layout-main h2` lose.
+.layout-main app-home {
+    .dashboard-metric {
+        overflow-wrap: anywhere;
+    }
+
+    .metric-label {
+        margin: 0 0 .75rem;
+        color: var(--text-color-secondary);
+        font-size: .92rem;
+        font-weight: 600;
+    }
+
+    .metric-value {
+        font-size: clamp(1.7rem,2.1vw,2.25rem);
+        letter-spacing:-.045em;
+        font-weight: 650;
+        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .metric-context {
+        margin-inline-start: .3rem;
+        color: var(--text-color-secondary);
+        font-size: .85rem;
+        font-weight: 400;
+    }
+
+    .dashboard-chart-header, .dashboard-chart-selectors {
+        display: flex;
+        align-items: center;
+        gap: .55rem;
+        flex-wrap: wrap;
+    }
+
+    .dashboard-chart-header {
+        justify-content: space-between;
+        margin-bottom: .75rem;
+
+        h2 { margin: 0; }
+    }
+
+    .dashboard-alert {
+        display: flex;
+        align-items: center;
+        gap: .65rem;
+        padding: .55rem .9rem;
+        margin-bottom: 1rem;
+        border: 1px solid var(--surface-border);
+        border-inline-start: 3px solid #81d8aa;
+        border-radius: .35rem;
+        background: var(--surface-card);
+
+        > i { color: #81d8aa; }
+
+        button {
+            width: 2.2rem;
+            height: 2.2rem;
+            margin-inline-start: auto;
+            border-radius: .3rem;
+
+            &:hover { background: var(--surface-hover); }
+        }
+    }
+
+    .metric-subline {
+        display: flex;
+        flex-wrap: wrap;
+        gap:.22rem .75rem;
+        margin-top: .55rem;
+        color: var(--text-color-secondary);
+        font-size: .87rem;
+
+        summary { cursor: pointer; }
+    }
+
+    .rejection-list {
+        padding-inline-start: 1rem;
+        margin-block: .4rem 0;
+    }
+
+    .hashrate-averages {
+        width: 100%;
+        margin-top: 1rem;
+        table-layout:fixed;
+        padding-top: .55rem;
+        border-top: 1px solid var(--surface-border);
+        text-align: center;
+        font-size: .87rem;
+        font-variant-numeric: tabular-nums;
+
+        th {
+            color: var(--text-color-secondary);
+            font-weight: 500;
+        }
+    }
+
+    .uptime,.metric-label {display:flex;align-items:center;gap:.6rem}
+    .uptime {font-size:.92rem;color:var(--text-color-secondary)}
+    .mining-grid > div {min-width:0}
+    .metric-label i {color:var(--primary-color);font-size:1.1rem}
+    .metric-context {letter-spacing:normal}
+    .dashboard-chart-selectors p-select {display:flex;align-items:center;gap:.5rem;min-width:0}
+    .dashboard-chart-selectors p-select::before {content:'';width:.55rem;height:.55rem;border-radius:50%;background:var(--primary-color);flex:none}
+    .dashboard-chart-selectors p-select:last-child::before {background:#55cebc}
+    .hashrate-averages td {font-weight:550;font-size:1rem}
+    @media(max-width:767px){
+        .mining-grid > div:has(.dashboard-metric) {width:50%}
+        .metric-value {font-size:1.45rem}
+        .metric-context {display:block;margin:0}
+        .metric-label {font-size:.86rem;gap:.4rem}
+        .dashboard-chart-selectors {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+        .dashboard-chart-selectors p-select {gap:.3rem}
+        .hashrate-averages td {font-size:.85rem}
+    }
+    .dashboard-chart-selectors p-select {position:relative}
+    .dashboard-chart-selectors p-select::before {position:absolute;left:.6rem;z-index:1;pointer-events:none}
+    .power-card h6 {font-weight:450;color:var(--text-color-secondary)}
+    .power-card h6 span {font-weight:550;color:var(--text-color)}
+}

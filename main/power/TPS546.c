@@ -704,7 +704,7 @@ int TPS546_get_temperature(void)
     uint16_t value = 0;
     int temp;
 
-    smb_read_word(PMBUS_READ_TEMPERATURE_1, &value);
+    if (smb_read_word(PMBUS_READ_TEMPERATURE_1, &value) != ESP_OK) return -1;
     temp = slinear11_2_int(value);
     return temp;
 }

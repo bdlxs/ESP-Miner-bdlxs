@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ViewChild } from '@angular/core';
-import { Observable, switchMap, shareReplay, map, timer, distinctUntilChanged } from 'rxjs';
+import { Observable, switchMap, shareReplay, map, timer, distinctUntilChanged, finalize, catchError, EMPTY } from 'rxjs';
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { ToastrService } from '@openng/ngx-toastr';
 import { FileUploadHandlerEvent, FileUpload } from '@openng/optimus-ui/fileupload';
@@ -46,89 +46,53 @@ export class UpdateComponent {
     }));
 
     this.info$ = timer(0, 5000).pipe(
-      switchMap(() => this.systemService.getInfo()),
+      switchMap(() => this.systemService.getInfo().pipe(catchError(() => EMPTY))),
       distinctUntilChanged((prev, curr) => JSON.stringify(prev) === JSON.stringify(curr)),
       shareReplay({ refCount: true, bufferSize: 1 })
     );
   }
 
   otaUpdate(event: FileUploadHandlerEvent) {
-    const file = event.files[0];
-    this.firmwareUpload.clear(); // clear the file upload component
-
-    if (file.name != 'esp-miner.bin') {
-      this.toastrService.error('Incorrect file, looking for esp-miner.bin.');
-      return;
-    }
-
-    this.systemService.performOTAUpdate(file)
-      .pipe(this.loadingService.lockUIUntilComplete())
-      .subscribe({
-        next: (event) => {
-          if (event.type === HttpEventType.UploadProgress) {
-            this.firmwareUpdateProgress = Math.round((event.loaded / (event.total as number)) * 100);
-          } else if (event.type === HttpEventType.Response) {
-            if (event.ok) {
-              this.toastrService.success('Firmware updated. Device has been successfully restarted.');
-
-            } else {
-              this.toastrService.error(event.statusText);
-            }
-          }
-          else if (event instanceof HttpErrorResponse)
-          {
-            this.toastrService.error(event.error);
-          }
-        },
-        error: (err) => {
-          this.toastrService.error(err.error);
-        },
-        complete: () => {
-          this.firmwareUpdateProgress = null;
-        }
-      });
+    this.upload(event, 'esp-miner.bin');
   }
 
   otaWWWUpdate(event: FileUploadHandlerEvent) {
-    const file = event.files[0];
-    this.websiteUpload.clear(); // clear the file upload component
+    this.upload(event, 'www.bin');
+  }
 
-    if (file.name != 'www.bin') {
-      this.toastrService.error('Incorrect file, looking for www.bin.');
+  private upload(event: FileUploadHandlerEvent, expected: 'esp-miner.bin' | 'www.bin') {
+    const file = event.files[0];
+    const web = expected === 'www.bin';
+    (web ? this.websiteUpload : this.firmwareUpload).clear();
+    if (!file || file.name !== expected || !file.size) {
+      this.toastrService.error(`Select a non-empty ${expected} file.`);
       return;
     }
-
-    this.systemService.performWWWOTAUpdate(file)
-      .pipe(
-        this.loadingService.lockUIUntilComplete(),
-      ).subscribe({
-        next: (event) => {
-          if (event.type === HttpEventType.UploadProgress) {
-            this.websiteUpdateProgress = Math.round((event.loaded / (event.total as number)) * 100);
-          } else if (event.type === HttpEventType.Response) {
-            if (event.ok) {
-              this.toastrService.success('AxeOS updated. The page will reload in a few seconds.');
-              setTimeout(() => {
-                window.location.reload();
-              }, 2000);
-            } else {
-              this.toastrService.error(event.statusText);
-            }
+    if (this.websiteUpdateProgress !== null || this.firmwareUpdateProgress !== null) return;
+    const progress = web ? 'websiteUpdateProgress' : 'firmwareUpdateProgress';
+    this[progress] = 0;
+    const request = web ? this.systemService.performWWWOTAUpdate(file) : this.systemService.performOTAUpdate(file);
+    request.pipe(
+      this.loadingService.lockUIUntilComplete(),
+      finalize(() => { this[progress] = null; })
+    ).subscribe({
+      next: (result) => {
+        if (result.type === HttpEventType.UploadProgress) {
+          this[progress] = Math.min(100, Math.floor(100 * result.loaded / (result.total || file.size)));
+        } else if (result.type === HttpEventType.Response && result.ok) {
+          if (web) {
+            this.toastrService.success('AxeOS installed. Reloading the interface…');
+            setTimeout(() => window.location.reload(), 2000);
+          } else {
+            this.toastrService.success('Firmware verified. The miner is restarting.');
           }
-          else if (event instanceof HttpErrorResponse)
-          {
-            const errorMessage = event.error?.message || event.message || 'Unknown error occurred';
-            this.toastrService.error(errorMessage);
-          }
-        },
-        error: (err) => {
-          const errorMessage = err.error?.message || err.message || 'Unknown error occurred';
-          this.toastrService.error(errorMessage);
-        },
-        complete: () => {
-          this.websiteUpdateProgress = null;
         }
-      });
+      },
+      error: (err: HttpErrorResponse) => {
+        const detail = typeof err.error === 'string' ? err.error : err.error?.message;
+        this.toastrService.error(detail || err.message || 'Update failed. Check the connection and retry.');
+      }
+    });
   }
 
   // https://gist.github.com/elfefe/ef08e583e276e7617cd316ba2382fc40

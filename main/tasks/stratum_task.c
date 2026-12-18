@@ -759,8 +759,9 @@ void stratum_task(void * pvParameters)
 
         char * username = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_user : GLOBAL_STATE->SYSTEM_MODULE.pool_user;
         const bool multipool = mining_pool_is_zpool_sha256(stratum_url);
-        const mining_network_t network = multipool ? MINING_NETWORK_AUTO : mining_network_resolve(
-            session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_coin : GLOBAL_STATE->SYSTEM_MODULE.pool_coin, username);
+        const mining_network_t network = multipool ? MINING_NETWORK_AUTO : mining_network_resolve_pool(
+            session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_coin : GLOBAL_STATE->SYSTEM_MODULE.pool_coin,
+            username, stratum_url, port);
         const bool decode_coinbase = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_decode_coinbase :
                                                       GLOBAL_STATE->SYSTEM_MODULE.pool_decode_coinbase;
         if (multipool) ESP_LOGI(TAG, "zpool SHA-256 session: chain selection is managed by the pool");

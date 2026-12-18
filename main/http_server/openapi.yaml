@@ -269,9 +269,9 @@ components:
           description: Fallback stratum server URL
         fallbackStratumCoin:
           type: integer
-          enum: [0, 1, 2, 3]
+          enum: [0, 1, 2, 3, 4, 5, 6, 7, 8]
           default: 0
-          description: "Fallback pool coin: 0 Auto, 1 BTC, 2 PPC, 3 DGB SHA-256d"
+          description: "Fallback pool coin: 0 Auto (known BCMonster port or payout address), 1 BTC, 2 PPC, 3 DGB SHA-256d, 4 BCH, 5 BC2, 6 BCH2, 7 XEC, 8 FB"
         fallbackStratumUser:
           type: string
           description: Fallback stratum username
@@ -308,6 +308,12 @@ components:
         freeHeapInternal:
           type: number
           description: Available internal heap memory in bytes
+        minFreeHeapInternal:
+          type: number
+          description: Sum of minimum free bytes per internal 8-bit heap since boot
+        largestBlockInternal:
+          type: number
+          description: Largest available internal 8-bit allocation in bytes
         freeHeapSpiram:
           type: number
           description: Available Spiram heap memory in bytes
@@ -423,9 +429,9 @@ components:
           description: Primary stratum server URL
         stratumCoin:
           type: integer
-          enum: [0, 1, 2, 3]
+          enum: [0, 1, 2, 3, 4, 5, 6, 7, 8]
           default: 0
-          description: "Pool coin: 0 Auto (payout address), 1 BTC, 2 PPC, 3 DGB SHA-256d; use an explicit coin for account usernames"
+          description: "Pool coin: 0 Auto (known BCMonster port or payout address), 1 BTC, 2 PPC, 3 DGB SHA-256d, 4 BCH, 5 BC2, 6 BCH2, 7 XEC, 8 FB"
         stratumUser:
           type: string
           description: Primary stratum username
@@ -456,6 +462,21 @@ components:
         voltage:
           type: number
           description: Input voltage
+        asicFanFull:
+          type: integer
+          description: Thermal threshold in degrees Celsius
+        asicShutdown:
+          type: integer
+          description: Thermal threshold in degrees Celsius
+        vrFanFull:
+          type: integer
+          description: Thermal threshold in degrees Celsius
+        vrShutdown:
+          type: integer
+          description: Thermal threshold in degrees Celsius
+        thermalBoost:
+          type: boolean
+          description: Temperature protection requests full fan speed
         vrTemp:
           type: number
           description: Voltage regulator temperature
@@ -500,7 +521,7 @@ components:
             properties:
               value:
                 type: integer
-                description: Output value in satoshis
+                description: Output value in atomic units
               address:
                 type: string
                 description: Output address
@@ -512,10 +533,10 @@ components:
           description: User's portion of coinbase value in atomic units
         coinbaseCurrency:
           type: string
-          description: Currency of decoded coinbase values (BTC, PPC or DGB); absent on older firmware
+          description: Currency of decoded coinbase values (BTC, PPC, DGB, BCH, BC2, BCH2, XEC or FB); absent on older firmware
         coinbaseDecimals:
           type: integer
-          description: Decimals for decoded coinbase values (8 for BTC/DGB, 6 for PPC); absent on older firmware
+          description: Decimals for decoded coinbase values (2 for XEC, 6 for PPC, 8 for other supported coins); absent on older firmware
         hashrateMonitor:
           type: object
           required:
@@ -574,6 +595,12 @@ components:
             type: number
           examples:
             - [400, 425, 450, 475, 485, 500, 525, 550, 575]
+        minCoreVoltage:
+          type: integer
+          description: Minimum configurable core voltage in mV
+        maxCoreVoltage:
+          type: integer
+          description: Maximum configurable core voltage in mV
         defaultVoltage:
           type: number
           description: Default voltage for the ASIC model in millivolts
@@ -629,9 +656,9 @@ components:
             - "stratum+tcp://backup.example.com"
         stratumCoin:
           type: integer
-          enum: [0, 1, 2, 3]
+          enum: [0, 1, 2, 3, 4, 5, 6, 7, 8]
           default: 0
-          description: "Pool coin: 0 Auto (payout address), 1 BTC, 2 PPC, 3 DGB SHA-256d; use an explicit coin for account usernames"
+          description: "Pool coin: 0 Auto (known BCMonster port or payout address), 1 BTC, 2 PPC, 3 DGB SHA-256d, 4 BCH, 5 BC2, 6 BCH2, 7 XEC, 8 FB"
         stratumUser:
           type: string
           description: Username for primary stratum server
@@ -645,9 +672,9 @@ components:
             - "x"
         fallbackStratumCoin:
           type: integer
-          enum: [0, 1, 2, 3]
+          enum: [0, 1, 2, 3, 4, 5, 6, 7, 8]
           default: 0
-          description: "Fallback pool coin: 0 Auto, 1 BTC, 2 PPC, 3 DGB SHA-256d"
+          description: "Fallback pool coin: 0 Auto (known BCMonster port or payout address), 1 BTC, 2 PPC, 3 DGB SHA-256d, 4 BCH, 5 BC2, 6 BCH2, 7 XEC, 8 FB"
         fallbackStratumUser:
           type: string
           description: Username for fallback stratum server
@@ -697,13 +724,15 @@ components:
         coreVoltage:
           type: integer
           description: ASIC core voltage in millivolts
-          minimum: 1
+          minimum: 700
+          maximum: 1500
           examples:
             - 850
         frequency:
-          type: integer
+          type: number
           description: ASIC frequency in MHz
-          minimum: 1
+          minimum: 100
+          maximum: 800
           examples:
             - 450
         rotation:

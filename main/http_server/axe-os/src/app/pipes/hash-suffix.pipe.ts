@@ -14,16 +14,16 @@ export class HashSuffixPipe implements PipeTransform {
 
   public transform(value: number, args?: any): string {
 
-    if (value == null || value <= 0 || isNaN(value)) {
+    if (value == null || value <= 0 || !Number.isFinite(value)) {
       return '0 H/s';
     }
 
     // Normalize GH/s to H/s
     value = value * 1_000_000_000;
 
-    const suffixes = [' H/s', ' Kh/s', ' Mh/s', ' Gh/s', ' Th/s', ' Ph/s', ' Eh/s'];
+    const suffixes = [' H/s', ' kH/s', ' MH/s', ' GH/s', ' TH/s', ' PH/s', ' EH/s'];
 
-    let power = Math.floor(Math.log10(value) / 3);
+    let power = Math.min(suffixes.length - 1, Math.floor(Math.log10(value) / 3));
     if (power < 0) {
       power = 0;
     }
@@ -31,7 +31,7 @@ export class HashSuffixPipe implements PipeTransform {
     const suffix = suffixes[power];
 
     if (args?.tickmark) {
-      return scaledValue.toLocaleString(undefined, { useGrouping: false }) + suffix;
+      return scaledValue.toLocaleString('en-US', { useGrouping: false }) + suffix;
     }
 
     if (scaledValue < 10) {

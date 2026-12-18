@@ -1,0 +1,67 @@
+#include <assert.h>
+#include <stdio.h>
+#include "asic_limits.h"
+#include "thermal/thermal_limits.h"
+#include "frequency_transition_bmXX.h"
+#include "pll.h"
+
+static float last;
+static bool fail;
+static bool program(float mhz)
+{
+    assert(fabsf(last - mhz) <= 6.25f);
+    if (fail) return false;
+    last = mhz;
+    return true;
+}
+
+int main(void)
+{
+    assert(!thermal_shutdown(74.9f, -1, 104.9f));
+    assert(thermal_shutdown(75, -1, 40));
+    assert(thermal_shutdown(50, 75, 40));
+    assert(thermal_shutdown(50, -1, 105));
+    assert(!thermal_full_fan(false, 69, -1, 94));
+    assert(thermal_full_fan(false, 70, -1, 40));
+    assert(thermal_full_fan(false, 60, 70, 40));
+    assert(thermal_full_fan(false, 60, -1, 95));
+    assert(thermal_full_fan(true, 69, -1, 40));
+    assert(thermal_full_fan(true, 60, -1, 91));
+    assert(!thermal_full_fan(true, 67, -1, 90));
+    for (size_t i = 0; i < sizeof(default_configs) / sizeof(*default_configs); i++) {
+        const DeviceConfig *d = &default_configs[i];
+        const AsicConfig *a = &d->family.asic;
+        assert(asic_voltage_valid(d, a->default_voltage_mv));
+        for (const uint16_t *v = a->voltage_options; *v; ++v) assert(asic_voltage_valid(d, *v));
+        for (const uint16_t *f = a->frequency_options; *f; ++f) assert(asic_frequency_valid(*f));
+        assert(!asic_voltage_valid(d, asic_min_mv(d) - 1));
+        assert(!asic_voltage_valid(d, asic_max_mv(d) + 1));
+        assert(!asic_voltage_valid(d, 1150.5));
+        assert(!asic_voltage_valid(d, NAN));
+    }
+    uint8_t fb, ref, p1, p2;
+    float actual;
+    const int limits[][2] = {{60,200}, {144,235}, {160,239}};
+    for (size_t i = 0; i < 3; i++) {
+        for (float f = 56.25f; f <= 800; f += 6.25f) {
+            assert(pll_get_parameters(f, limits[i][0], limits[i][1], &fb, &ref, &p1, &p2, &actual));
+            assert(ref && p1 > p2 && p2 && fabsf(actual - f) <= 3.125f);
+        }
+    }
+    assert(!pll_get_parameters(NAN, 160, 239, &fb, &ref, &p1, &p2, &actual));
+    assert(!pll_get_parameters(1, 160, 239, &fb, &ref, &p1, &p2, &actual));
+    assert(!do_frequency_transition(INFINITY, program));
+    assert(!do_frequency_transition(99, program));
+    assert(!do_frequency_transition(801, program));
+    last = 50;
+    assert(do_frequency_transition(625, program) && last == 625);
+    fail = true;
+    assert(!do_frequency_transition(525, program) && last == 625);
+    assert(last_programmed_frequency() == 625);
+    fail = false;
+    assert(do_frequency_transition(525.5f, program) && last == 525.5f);
+    reset_frequency_transition();
+    last = 50;
+    assert(do_frequency_transition(525.5f, program) && last == 525.5f);
+    puts("Board presets, PLL, frequency ramp, retry and reset passed");
+}

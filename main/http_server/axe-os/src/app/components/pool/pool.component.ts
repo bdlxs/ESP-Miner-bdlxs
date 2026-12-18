@@ -5,11 +5,15 @@ import { catchError, exhaustMap, Observable, of, timer } from 'rxjs';
 import { isZpoolSha256 } from 'src/app/services/pool-hosts';
 import { PoolStatistics } from 'src/app/services/miner-diagnostics';
 import { PoolProfile, PoolSettings, PROFILE_LIMIT, poolProfile, readPoolProfiles } from './pool-profiles';
+import { BCMONSTER_COINS, BCMONSTER_HOST, isPoolCoin, POOL_COINS } from './pool-coins';
 import { ToastrService } from '@openng/ngx-toastr';
 import { LoadingService } from 'src/app/services/loading.service';
 import { SystemApiService } from 'src/app/services/system.service';
 
 type PoolType = 'stratum' | 'fallbackStratum';
+type PoolPreset = Pick<PoolSettings, 'URL' | 'Port' | 'Coin' | 'TLS' | 'DecodeCoinbase'> & {Password: string};
+
+const poolCoinValidator: ValidatorFn = control => isPoolCoin(control.value) ? null : {invalidCoin: true};
 
 interface ITlsOption {
   value: number;
@@ -31,26 +35,21 @@ export class PoolComponent implements OnInit {
   public selectedProfiles = {stratum: '', fallbackStratum: ''};
   public profileNames = {stratum: '', fallbackStratum: ''};
   public stats$!: Observable<PoolStatistics | null>;
-  public readonly poolRoles = ['primary', 'fallback'] as const;
+  public activePool: PoolType = 'stratum';
   private profileStorageKey = '';
 
   public readonly DEFAULT_BITCOIN_ADDRESS = 'bc1qnp980s5fpp8l94p5cvttmtdqy8rvrq74qly2yrfmzkdsntqzlc5qkc4rkq';
 
   public pools: PoolType[] = ['stratum', 'fallbackStratum'];
   public showPassword = { 'stratum': false, 'fallbackStratum': false };
-  public showAdvancedOptions = { 'stratum': false, 'fallbackStratum': false };
 
-  public readonly coinOptions = [
-    {value: 0, label: 'Auto (payout address)'},
-    {value: 1, label: 'Bitcoin (BTC)'},
-    {value: 2, label: 'Peercoin (PPC)'},
-    {value: 3, label: 'DigiByte (DGB, SHA-256d)'}
-  ];
+  public readonly coinOptions = POOL_COINS;
+  public readonly bcmonsterCoins = BCMONSTER_COINS;
 
   public tlsOptions: ITlsOption[] = [
-    { value: 0, label: 'No TLS' },
-    { value: 1, label: 'TLS (System certificate)' },
-    { value: 2, label: 'TLS (Custom CA certificate)' }
+    { value: 0, label: 'Off' },
+    { value: 1, label: 'System CA' },
+    { value: 2, label: 'Custom CA' }
   ];
 
   @Input() uri = '';
@@ -91,7 +90,7 @@ export class PoolComponent implements OnInit {
           stratumExtranonceSubscribe: [info.stratumExtranonceSubscribe == true, [Validators.required]],
           stratumSuggestedDifficulty: [info.stratumSuggestedDifficulty, [Validators.required]],
           stratumUser: [info.stratumUser, [Validators.required]],
-          stratumCoin: [info.stratumCoin ?? 0, [Validators.required, Validators.pattern(/^[0-3]$/)]],
+          stratumCoin: [info.stratumCoin ?? 0, [poolCoinValidator]],
           stratumPassword: ['*****', [Validators.required]],
           stratumTLS: [info.stratumTLS || 0],
           stratumCert: [info.stratumCert],
@@ -111,7 +110,7 @@ export class PoolComponent implements OnInit {
           fallbackStratumCert: [info.fallbackStratumCert],
           fallbackStratumDecodeCoinbase: [info.fallbackStratumDecodeCoinbase == true, [Validators.required]],
           fallbackStratumUser: [info.fallbackStratumUser, [Validators.required]],
-          fallbackStratumCoin: [info.fallbackStratumCoin ?? 0, [Validators.required, Validators.pattern(/^[0-3]$/)]],
+          fallbackStratumCoin: [info.fallbackStratumCoin ?? 0, [poolCoinValidator]],
           fallbackStratumPassword: ['*****', [Validators.required]]
         });
 
@@ -144,18 +143,48 @@ export class PoolComponent implements OnInit {
     return isZpoolSha256(this.form.get(pool + 'URL')?.value);
   }
 
+  public get activePoolRole(): 'primary' | 'fallback' {
+    return this.activePool === 'stratum' ? 'primary' : 'fallback';
+  }
+
   public useZpoolPreset(pool: PoolType): void {
+    this.applyPoolPreset(pool, {
+      URL: 'sha256.eu.mine.zpool.ca',
+      Port: 53333,
+      Password: 'c=BTC',
+      Coin: 0,
+      TLS: 1,
+      DecodeCoinbase: false,
+    });
+  }
+
+  public usePreset(pool: PoolType, select: HTMLSelectElement): void {
+    if (select.value === 'zpool') {
+      this.useZpoolPreset(pool);
+      select.value = '';
+      return;
+    }
+    const port = Number(select.value);
+    const coin = this.bcmonsterCoins.find(entry => entry.poolPort === port || entry.soloPort === port);
+    if (!coin) return;
+    this.applyPoolPreset(pool, {
+      URL: BCMONSTER_HOST,
+      Port: port,
+      Password: 'x',
+      Coin: coin.value,
+      TLS: 0,
+      DecodeCoinbase: true,
+    });
+    select.value = '';
+  }
+
+  private applyPoolPreset(pool: PoolType, preset: PoolPreset): void {
     this.form.patchValue({
-      [pool + 'URL']: 'sha256.eu.mine.zpool.ca',
-      [pool + 'Port']: 53333,
+      ...Object.fromEntries(Object.entries(preset).map(([key, value]) => [pool + key, value])),
       [pool + 'User']: '',
-      [pool + 'Password']: 'c=BTC',
-      [pool + 'Coin']: 0,
-      [pool + 'TLS']: 1,
       [pool + 'Cert']: '',
       [pool + 'SuggestedDifficulty']: 0,
       [pool + 'ExtranonceSubscribe']: false,
-      [pool + 'DecodeCoinbase']: false,
     });
     this.showPassword[pool] = false;
     this.form.get(pool + 'Password')?.markAsDirty();
@@ -229,7 +258,6 @@ export class PoolComponent implements OnInit {
       .subscribe({
         next: () => {
           const successMessage = this.uri ? `Saved pool settings for ${this.uri}` : 'Saved pool settings';
-          this.toastr.warning('You must restart this device after saving for changes to take effect.');
           this.toastr.success(successMessage);
           this.savedChanges = true;
         },
@@ -335,16 +363,9 @@ export class PoolComponent implements OnInit {
     };
   }
 
-  trackByFn(index: number, option: ITlsOption): number {
-    return option.value;
-  }
-
   isUsingDefaultAddress(pool: PoolType): boolean {
     const userValue = this.form?.get(pool + 'User')?.value || '';
     return userValue.includes(this.DEFAULT_BITCOIN_ADDRESS);
   }
 
-  isAnyPoolUsingDefaultAddress(): boolean {
-    return this.pools.some(pool => this.isUsingDefaultAddress(pool));
-  }
 }

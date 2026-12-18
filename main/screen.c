@@ -561,7 +561,10 @@ static void screen_update_cb(lv_timer_t * timer)
         current_block_height = GLOBAL_STATE->block_height;
     }
     
-    if (strcmp(&lv_label_get_text(mining_network_difficulty_label)[9], GLOBAL_STATE->network_diff_string) != 0) {
+    const char *difficulty_text = lv_label_get_text(mining_network_difficulty_label);
+    const size_t prefix_len = sizeof("Difficulty: ") - 1;
+    if (strncmp(difficulty_text, "Difficulty: ", prefix_len) ||
+        strcmp(difficulty_text + prefix_len, GLOBAL_STATE->network_diff_string)) {
         lv_label_set_text_fmt(mining_network_difficulty_label, "Difficulty: %s", GLOBAL_STATE->network_diff_string);
     }
 
@@ -570,8 +573,12 @@ static void screen_update_cb(lv_timer_t * timer)
     }
 
     // Update WiFi RSSI periodically
-    int8_t rssi_value = -128;
-    if (module->is_connected) {
+    static int64_t next_rssi_us;
+    const int64_t now_us = esp_timer_get_time();
+    int8_t rssi_value = current_rssi_value;
+    if (now_us >= next_rssi_us) {
+        next_rssi_us = now_us + 5000000;
+        rssi_value = -128;
         get_wifi_current_rssi(&rssi_value);
     }
 

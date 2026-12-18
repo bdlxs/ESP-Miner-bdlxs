@@ -69,18 +69,19 @@ static bool current_version_mask_valid;
 /// @param header
 /// @param data
 /// @param len
-static void _send_BM1370(uint8_t header, const uint8_t * data, uint8_t data_len, bool debug)
+static bool _send_BM1370(uint8_t header, const uint8_t * data, uint8_t data_len, bool debug)
 {
     uint8_t buf[BM1370_MAX_FRAME_SIZE];
     size_t total_length = bm1370_encode_frame(header, data, data_len, buf, sizeof(buf));
     if (!total_length) {
         ESP_LOGE(TAG, "Invalid BM1370 transmit frame");
-        return;
+        return false;
     }
 
     // send serial data
-    if (SERIAL_send(buf, total_length, debug) == 0) {
+    if (SERIAL_send(buf, total_length, debug) != (int)total_length) {
         ESP_LOGE(TAG, "Failed to send data to BM1370");
+        return false;
     }
 #if CONFIG_BM1370_PROTOCOL_RUST
     bm1370_protocol_stats_t stats;
@@ -90,6 +91,7 @@ static void _send_BM1370(uint8_t header, const uint8_t * data, uint8_t data_len,
                  bm1370_protocol_backend(), stats.tx_checks, stats.rx_checks, stats.tx_mismatches, stats.rx_mismatches);
     }
 #endif
+    return true;
 }
 
 static void _send_chain_inactive(void)
@@ -119,20 +121,21 @@ void BM1370_set_version_mask(uint32_t version_mask)
 #endif
 }
 
-void BM1370_send_hash_frequency(float target_freq) 
+bool BM1370_send_hash_frequency(float target_freq)
 {
     uint8_t fb_divider, refdiv, postdiv1, postdiv2;
     float frequency;
 
-    pll_get_parameters(target_freq, 160, 239, &fb_divider, &refdiv, &postdiv1, &postdiv2, &frequency);
+    if (!pll_get_parameters(target_freq, 160, 239, &fb_divider, &refdiv, &postdiv1, &postdiv2, &frequency)) return false;
     
     uint8_t vdo_scale = (fb_divider * FREQ_MULT / refdiv >= 2400) ? 0x50 : 0x40;
     uint8_t postdiv = (((postdiv1 - 1) & 0xf) << 4) | ((postdiv2 - 1) & 0xf);
     uint8_t freqbuf[6] = {0x00, 0x08, vdo_scale, fb_divider, refdiv, postdiv};
 
-    _send_BM1370(TYPE_CMD | GROUP_ALL | CMD_WRITE, freqbuf, 6, BM1370_SERIALTX_DEBUG);
+    if (!_send_BM1370(TYPE_CMD | GROUP_ALL | CMD_WRITE, freqbuf, 6, BM1370_SERIALTX_DEBUG)) return false;
 
     ESP_LOGI(TAG, "Setting Frequency to %g MHz (%g)", target_freq, frequency);
+    return true;
 }
 
 uint8_t BM1370_init(float frequency, uint16_t asic_count, uint16_t difficulty)
@@ -230,7 +233,7 @@ uint8_t BM1370_init(float frequency, uint16_t asic_count, uint16_t difficulty)
     _send_BM1370((TYPE_CMD | GROUP_ALL | CMD_WRITE), (uint8_t[]){0x00, 0x3C, 0x80, 0x00, 0x8D, 0xEE}, 6, BM1370_SERIALTX_DEBUG);
 
     //ramp up the hash frequency
-    do_frequency_transition(frequency, BM1370_send_hash_frequency);
+    if (!do_frequency_transition(frequency, BM1370_send_hash_frequency)) return 0;
 
     //register 10 is still a bit of a mystery. discussion: https://github.com/bitaxeorg/ESP-Miner/pull/167
 

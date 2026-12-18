@@ -41,6 +41,8 @@ debug.log
 components/stratum/rust/target/
 tools/jobbook-study/target/
 build-idf6/
+build-optimized/
+codex-session-*.md
 
 # Python bytecode
 __pycache__/

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include "mining.h"
 #include "utils.h"
+#include "bitcoin_hash.h"
 #include "esp_log.h"
 
 void free_bm_job(bm_job *job)
@@ -14,24 +15,44 @@ void free_bm_job(bm_job *job)
     free(job);
 }
 
-void calculate_coinbase_tx_hash(const char *coinbase_1, const char *coinbase_2, const char *extranonce, const char *extranonce_2, uint8_t dest[32])
+static bool decode_work_hex(const char *hex, size_t digits, uint8_t *out)
 {
-    size_t len1 = strlen(coinbase_1);
-    size_t len2 = strlen(extranonce);
-    size_t len3 = strlen(extranonce_2);
-    size_t len4 = strlen(coinbase_2);
+#if CONFIG_BM1370_FIXED_JOBS
+    extern bool work_decode_hex(const char *, size_t, uint8_t *);
+    return work_decode_hex(hex, digits, out);
+#else
+    if (digits % 2) return false;
+    for (size_t i = 0; i < digits; ++i) {
+        if (!isxdigit((unsigned char)hex[i])) return false;
+    }
+    return hex2bin(hex, out, digits / 2) == digits / 2;
+#endif
+}
 
-    size_t coinbase_tx_bin_len = (len1 + len2 + len3 + len4) / 2;
-
-    uint8_t coinbase_tx_bin[coinbase_tx_bin_len];
-
-    size_t bin_offset = 0;
-    bin_offset += hex2bin(coinbase_1, coinbase_tx_bin + bin_offset, coinbase_tx_bin_len - bin_offset);
-    bin_offset += hex2bin(extranonce, coinbase_tx_bin + bin_offset, coinbase_tx_bin_len - bin_offset);
-    bin_offset += hex2bin(extranonce_2, coinbase_tx_bin + bin_offset, coinbase_tx_bin_len - bin_offset);
-    bin_offset += hex2bin(coinbase_2, coinbase_tx_bin + bin_offset, coinbase_tx_bin_len - bin_offset);
-
-    double_sha256_bin(coinbase_tx_bin, coinbase_tx_bin_len, dest);
+bool calculate_coinbase_tx_hash(const char *coinbase_1, const char *coinbase_2, const char *extranonce, const char *extranonce_2, uint8_t dest[32])
+{
+    const char *fields[] = {coinbase_1, extranonce, extranonce_2, coinbase_2};
+    size_t lengths[4], size = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        if (!fields[i]) return false;
+        lengths[i] = strlen(fields[i]);
+        if (lengths[i] % 2 || lengths[i] / 2 > SIZE_MAX - size) return false;
+        size += lengths[i] / 2;
+    }
+    // Pool input must never determine the FreeRTOS task's stack usage.
+    uint8_t *tx = malloc(size);
+    if (!tx) return false;
+    size_t offset = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        if (!decode_work_hex(fields[i], lengths[i], tx + offset)) {
+            free(tx);
+            return false;
+        }
+        offset += lengths[i] / 2;
+    }
+    double_sha256_bin(tx, size, dest);
+    free(tx);
+    return true;
 }
 
 void calculate_merkle_root_hash(const uint8_t coinbase_tx_hash[32], const uint8_t merkle_branches[][32], const int num_merkle_branches, uint8_t dest[32])
@@ -61,18 +82,10 @@ bool mining_prevhash_to_display(const char *stratum_prevhash, char display[65])
 
 struct bm1370_work_template {
     size_t coinbase_size, extra2_offset;
+    uint32_t prefix[8];
     uint8_t prev_hash[32];
     uint8_t coinbase[];
 };
-
-static bool decode_work_hex(const char *hex, size_t digits, uint8_t *out)
-{
-    if (digits % 2) return false;
-    for (size_t i = 0; i < digits; ++i) {
-        if (!isxdigit((unsigned char)hex[i])) return false;
-    }
-    return hex2bin(hex, out, digits / 2) == digits / 2;
-}
 
 bool mining_prepare_bm1370_work(mining_notify *n)
 {
@@ -95,6 +108,7 @@ bool mining_prepare_bm1370_work(mining_notify *n)
         return false;
     }
     for (size_t i = 0; i < sizeof(raw_hash); ++i) work->prev_hash[i] = raw_hash[31 - i];
+    sha256_prefix(work->coinbase, offset, work->prefix);
     work->coinbase_size = size;
     work->extra2_offset = offset;
     n->work_template = work;
@@ -114,7 +128,9 @@ void mining_build_bm1370_job(const mining_notify *n, uint64_t counter,
     bin2hex(extra2, length, extranonce_hex, 2 * MAX_EXTRANONCE_2_LEN + 1);
 
     uint8_t tx_hash[32], merkle[32];
-    double_sha256_bin(work->coinbase, work->coinbase_size, tx_hash);
+    const size_t cached = work->extra2_offset & ~(size_t)63;
+    sha256_finish(work->prefix, work->coinbase + cached, work->coinbase_size - cached, cached, tx_hash);
+    sha256_digest(tx_hash, sizeof(tx_hash), tx_hash);
     calculate_merkle_root_hash(tx_hash, (const uint8_t (*)[32])n->merkle_branches, n->n_merkle_branches, merkle);
 
     // BM1370 sends the complete header fields to the ASIC. Only older

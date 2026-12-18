@@ -408,13 +408,16 @@ bool self_test(void * pvParameters)
     extranonce_2_generate(1, 8, extranonce_2_str);
 
     uint8_t coinbase_tx_hash[32];
-    calculate_coinbase_tx_hash("01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff4b0389130cfab"
+    if (!calculate_coinbase_tx_hash("01000000010000000000000000000000000000000000000000000000000000000000000000ffffffff4b0389130cfab"
                                "e6d6d5cbab26a2599e92916edec5657a94a0708ddb970f5c45b5d",
                                "31650707758de07b010000000000001cfd7038212f736c7573682f000000000379ad0c2a000000001976a9147c154ed"
                                "1dc59609e3d26abb2df2ea3d587cd8c4188ac00000000000000002c6a4c2952534b424c4f434b3ae725d3994b811572"
                                "c1f345deb98b56b465ef8e153ecbbd27fa37bf1b005161380000000000000000266a24aa21a9ed63b06a7946b190a3f"
                                "da1d76165b25c9b883bcc6621b040773050ee2a1bb18f1800000000",
-                               "12905085617eff8e", extranonce_2_str, coinbase_tx_hash);
+                               "12905085617eff8e", extranonce_2_str, coinbase_tx_hash)) {
+        tests_done(GLOBAL_STATE, false);
+        return true;
+    }
 
     uint8_t merkles[13][32];
     int num_merkles = 13;

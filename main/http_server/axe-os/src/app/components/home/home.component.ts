@@ -57,11 +57,11 @@ export class HomeComponent implements OnInit, OnDestroy {
   public messages: ISystemMessage[] = [];
 
   public info$!: Observable<ISystemInfo>;
-  public stats$!: Observable<ISystemStatistics>;
   public pools$!: Observable<SelectItem<PoolLabel>[]>;
 
   public chartOptions: any;
   public dataLabel: number[] = [];
+  public efficiencyAverage = 0;
   public hashrateData: number[] = [];
   public powerData: number[] = [];
   public chartY1Data: number[] = [];
@@ -174,7 +174,7 @@ export class HomeComponent implements OnInit, OnDestroy {
       this.chartData.datasets[0].backgroundColor = primaryColor + '30';
       this.chartData.datasets[0].borderColor = primaryColor;
       this.chartData.datasets[1].backgroundColor = textColorSecondary;
-      this.chartData.datasets[1].borderColor = textColorSecondary;
+      this.chartData.datasets[1].borderColor = '#55CEBC';
     }
 
     // Update chart options
@@ -196,18 +196,13 @@ export class HomeComponent implements OnInit, OnDestroy {
 
     this.storageService.setItem(HOME_CHART_DATA_SOURCES, JSON.stringify(form));
 
-    this.systemService.updateSystem(this.uri, form)
-      .pipe(this.loadingService.lockUIUntilComplete(), takeUntil(this.destroy$))
-      .subscribe({
-        next: () => {
-          this.clearDataPoints();
-          this.loadPreviousData();
-        },
-        error: (err: HttpErrorResponse) => {
-          this.toastr.error('Error.', `Could not save chart source. ${err.message}`);
-        }
-      });
+    // Chart choices are local preferences, with no firmware settings to patch.
+    this.clearDataPoints();
+    this.loadPreviousData();
   }
+
+  private readonly timeLabel = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  private readonly dateLabel = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   private initializeChart() {
     const documentStyle = getComputedStyle(document.documentElement);
@@ -226,9 +221,9 @@ export class HomeComponent implements OnInit, OnDestroy {
           backgroundColor: primaryColor + '30',
           borderColor: primaryColor,
           tension: 0,
-          pointRadius: 2,
+          pointRadius: 0,
           pointHoverRadius: 5,
-          borderWidth: 1,
+          borderWidth: 1.8,
           yAxisID: 'y',
           hidden: false
         },
@@ -238,11 +233,11 @@ export class HomeComponent implements OnInit, OnDestroy {
           data: [this.chartY2Data],
           fill: false,
           backgroundColor: textColorSecondary,
-          borderColor: textColorSecondary,
+          borderColor: '#55CEBC',
           tension: 0,
-          pointRadius: 2,
+          pointRadius: 0,
           pointHoverRadius: 5,
-          borderWidth: 1,
+          borderWidth: 1.8,
           yAxisID: 'y2',
           hidden: false
         }
@@ -258,6 +253,7 @@ export class HomeComponent implements OnInit, OnDestroy {
         },
         tooltip: {
           callbacks: {
+            title: (items: { parsed: { x: number } }[]) => items.length ? new Date(items[0].parsed.x).toLocaleString() : '',
             label: function (tooltipItem: any) {
               let label = tooltipItem.dataset.label || '';
               if (label) {
@@ -275,17 +271,17 @@ export class HomeComponent implements OnInit, OnDestroy {
       },
       scales: {
         x: {
-          type: 'time',
-          time: {
-            unit: 'hour', // Set the unit to 'minute'
-          },
+          type: 'linear',
+          bounds: 'data',
           ticks: {
-            color: textColorSecondary
+            color: textColorSecondary, maxTicksLimit: 5, maxRotation: 0, minRotation: 0,
+            callback: (v: number) => (this.dataLabel.at(-1)! - this.dataLabel[0] > 86400000
+              ? this.dateLabel : this.timeLabel).format(v)
           },
           grid: {
             color: surfaceBorder,
             drawBorder: false,
-            display: true
+            display: false
           }
         },
         y: {
@@ -331,15 +327,10 @@ export class HomeComponent implements OnInit, OnDestroy {
     const chartY2DataLabel = this.form.get('chartY2Data')?.value;
 
     // load previous data
-    this.stats$ = this.systemService.getStatistics(chartY1DataLabel, chartY2DataLabel)
+    this.systemService.getStatistics(chartY1DataLabel, chartY2DataLabel)
       .pipe(
         // History is optional: live monitoring should still work if it cannot be loaded.
         catchError(() => of<ISystemStatistics>({ labels: [], statistics: [], currentTimestamp: Date.now() })),
-        shareReplay({ refCount: true, bufferSize: 1 })
-      );
-
-    this.stats$
-      .pipe(
         tap(stats => {
           let idxHashrate = -1;
           let idxPower = -1;
@@ -356,40 +347,20 @@ export class HomeComponent implements OnInit, OnDestroy {
             if (stats.labels[i] === 'timestamp')                         { idxTimestamp = i; }
           }
 
+          const offset = Date.now() - stats.currentTimestamp;
+          const divisor = (key: string) => {
+            const label = chartLabelValue(key);
+            return label === eChartLabel.asicVoltage || label === eChartLabel.voltage ||
+              label === eChartLabel.current ? 1000 : 1;
+          };
+          const y1Scale = divisor(chartY1DataLabel);
+          const y2Scale = divisor(chartY2DataLabel);
           stats.statistics.forEach((element: number[]) => {
-            switch (chartLabelValue(chartY1DataLabel)) {
-              case eChartLabel.asicVoltage:
-              case eChartLabel.voltage:
-              case eChartLabel.current:
-                element[idxChartY1Data] = element[idxChartY1Data] / 1000;
-                break;
-              default:
-                break;
-            }
-            switch (chartLabelValue(chartY2DataLabel)) {
-              case eChartLabel.asicVoltage:
-              case eChartLabel.voltage:
-              case eChartLabel.current:
-                element[idxChartY2Data] = element[idxChartY2Data] / 1000;
-                break;
-              default:
-                break;
-            }
-
-            this.dataLabel.push(new Date().getTime() - stats.currentTimestamp + element[idxTimestamp]);
+            this.dataLabel.push(offset + element[idxTimestamp]);
             this.hashrateData.push(element[idxHashrate]);
             this.powerData.push(element[idxPower]);
-            if (-1 != idxChartY1Data) {
-              this.chartY1Data.push(element[idxChartY1Data]);
-            } else {
-              this.chartY1Data.push(0.0);
-            }
-            if (-1 != idxChartY2Data) {
-              this.chartY2Data.push(element[idxChartY2Data]);
-            } else {
-              this.chartY2Data.push(0.0);
-            }
-
+            this.chartY1Data.push(idxChartY1Data < 0 ? 0 : element[idxChartY1Data] / y1Scale);
+            this.chartY2Data.push(idxChartY2Data < 0 ? 0 : element[idxChartY2Data] / y2Scale);
             this.limitDataPoints();
           });
           this.startGetLiveData();
@@ -456,7 +427,7 @@ export class HomeComponent implements OnInit, OnDestroy {
 
         this.maxPower = Math.max(info.maxPower, info.power);
         this.nominalVoltage = info.nominalVoltage;
-        this.maxTemp = Math.max(75, info.temp);
+        this.maxTemp = Math.max(info.asicShutdown ?? 75, info.temp || 0, info.temp2 || 0);
         this.maxRpm = Math.max(7000, info.fanrpm, info.fan2rpm);
         this.maxFrequency = Math.max(800, info.frequency);
 
@@ -470,6 +441,15 @@ export class HomeComponent implements OnInit, OnDestroy {
 
           this.limitDataPoints();
 
+          this.efficiencyAverage = this.getEfficiencyAverage();
+          // A linear axis with a single epoch timestamp otherwise spans years.
+          const first = this.dataLabel[0];
+          const last = this.dataLabel[this.dataLabel.length - 1];
+          this.chartOptions.scales.x.min = Math.min(first, last - 10000);
+          this.chartOptions.scales.x.max = last;
+          const radius = this.dataLabel.length === 1 ? 3 : 0;
+          this.chartData.datasets[0].pointRadius = radius;
+          this.chartData.datasets[1].pointRadius = radius;
           this.chartData.datasets[0].label = chartY1DataLabel;
           this.chartData.datasets[1].label = chartY2DataLabel;
 
@@ -491,7 +471,7 @@ export class HomeComponent implements OnInit, OnDestroy {
           this.chartOptions.scales.y2.display = (chartY2DataLabel != eChartLabel.none);
         }
 
-        this.chart?.refresh();
+        if (!document.hidden) this.chart?.refresh();
 
         const isFallbackPool = !!info.isUsingFallbackStratum;
 
@@ -589,7 +569,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     const parts = [this.pageDefaultTitle];
 
     if (info.showNewBlock) {
-      parts.push('Block found 🎉');
+      parts.push('Block found');
     } else if (!!systemInfoError.duration) {
       parts.push('Unable to reach the device');
     } else {
@@ -639,17 +619,13 @@ export class HomeComponent implements OnInit, OnDestroy {
   public calculateEfficiencyAverage(hashrateData: number[], powerData: number[]): number {
     if (hashrateData.length === 0 || powerData.length === 0) return 0;
 
-    // Calculate efficiency for each data point and average them
-    const efficiencies = hashrateData.map((hashrate, index) => {
-      const power = powerData[index] || 0;
-      if (hashrate > 0) {
-        return power / (hashrate / 1_000); // Convert to J/Th
-      } else {
-        return power; // in this case better than infinity or NaN
-      }
-    });
-
-    return this.calculateAverage(efficiencies);
+    let sum = 0;
+    for (let i = 0; i < hashrateData.length; i++) {
+      const rate = hashrateData[i];
+      const power = powerData[i] || 0;
+      sum += rate > 0 ? power / (rate / 1_000) : power;
+    }
+    return sum / hashrateData.length;
   }
 
   public isZpool(info: ISystemInfo): boolean {
@@ -703,15 +679,15 @@ export class HomeComponent implements OnInit, OnDestroy {
     };
 
     updateMessage(!!systemInfoError.duration, 'SYSTEM_INFO_ERROR', 'error', `Unable to reach the device for ${DateAgoPipe.transform(systemInfoError.duration, { strict: true })}`);
-    updateMessage(info.overheat_mode === 1, 'DEVICE_OVERHEAT', 'error', 'Device has overheated - See settings');
-    updateMessage(!!info.power_fault, 'POWER_FAULT', 'error', `${info.power_fault} Check your Power Supply.`);
-    updateMessage(!info.frequency || info.frequency < 400, 'FREQUENCY_LOW', 'warn', 'Device frequency is set low - See settings');
-    updateMessage(!!info.isUsingFallbackStratum, 'FALLBACK_STRATUM', 'warn', 'Using fallback pool - Share stats reset. Check Pool Settings and / or reboot Device.');
-    updateMessage(info.version !== info.axeOSVersion, 'VERSION_MISMATCH', 'warn', `Firmware (${info.version}) and AxeOS (${info.axeOSVersion}) versions do not match. Please make sure to update both www.bin and esp-miner.bin.`);
+    updateMessage(info.overheat_mode === 1, 'DEVICE_OVERHEAT', 'error', 'Overheat protection is active. Check Settings.');
+    updateMessage(!!info.power_fault, 'POWER_FAULT', 'error', `${info.power_fault} Check the power supply.`);
+    updateMessage(!info.frequency || info.frequency < 400, 'FREQUENCY_LOW', 'warn', 'ASIC frequency is below 400 MHz.');
+    updateMessage(!!info.isUsingFallbackStratum, 'FALLBACK_STRATUM', 'warn', 'Mining on the fallback pool.');
+    updateMessage(info.version !== info.axeOSVersion, 'VERSION_MISMATCH', 'warn', `Firmware (${info.version}) and AxeOS (${info.axeOSVersion}) differ. Install matching esp-miner.bin and www.bin files.`);
     if (this.showCoinbasePayout(info)) {
       let percentage = this.getPayoutPercentage(info);
-      updateMessage(percentage > 0 && percentage < 95, 'NOT_SOLO_MINING', 'warn', `Your share of the mining reward is only ${percentage.toFixed(1)}%`);
-      updateMessage(percentage === 0, 'NO_MINING_REWARD', 'warn', `You don't have a share in the mining reward`);
+      updateMessage(percentage > 0 && percentage < 95, 'NOT_SOLO_MINING', 'warn', `Your address receives ${percentage.toFixed(1)}% of this block reward.`);
+      updateMessage(percentage === 0, 'NO_MINING_REWARD', 'warn', `Your address has no output in this block reward.`);
     } else {
       // No decoded outputs: don't retain stale Bitcoin payout warnings on PPLNS pools.
       updateMessage(false, 'NOT_SOLO_MINING', 'warn', '');
@@ -805,7 +781,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   }
 
   public limitDataPoints() {
-    if (this.dataLabel.length >= 720) {
+    if (this.dataLabel.length > 720) {
       this.dataLabel.shift();
       this.hashrateData.shift();
       this.powerData.shift();
@@ -822,7 +798,7 @@ export class HomeComponent implements OnInit, OnDestroy {
       case eChartLabel.hashrate_1h:      return info.expectedHashrate;
       case eChartLabel.errorPercentage:  return 1;
       case eChartLabel.asicTemp:         return this.maxTemp;
-      case eChartLabel.vrTemp:           return this.maxTemp + 25;
+      case eChartLabel.vrTemp:           return Math.max(info.vrShutdown ?? 105, info.vrTemp);
       case eChartLabel.asicVoltage:      return info.coreVoltage;
       case eChartLabel.voltage:          return info.nominalVoltage + .5;
       case eChartLabel.power:            return this.maxPower;
@@ -887,7 +863,7 @@ export class HomeComponent implements OnInit, OnDestroy {
         return ByteSuffixPipe.transform(value, args);
       default:
         const settings = HomeComponent.getSettingsForLabel(datasetLabel);
-        return value.toLocaleString(undefined, { useGrouping: false, maximumFractionDigits: args?.tickmark ? undefined : settings.precision }) + settings.suffix;
+        return value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: args?.tickmark ? undefined : settings.precision }) + settings.suffix;
     }
   }
 

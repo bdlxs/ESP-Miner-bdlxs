@@ -86,7 +86,7 @@ static int address_interval;
 /// @param header
 /// @param data
 /// @param len
-static void _send_BM1397(uint8_t header, uint8_t *data, uint8_t data_len, bool debug)
+static bool _send_BM1397(uint8_t header, uint8_t *data, uint8_t data_len, bool debug)
 {
     packet_type_t packet_type = (header & TYPE_JOB) ? JOB_PACKET : CMD_PACKET;
     uint8_t total_length = (packet_type == JOB_PACKET) ? (data_len + 6) : (data_len + 5);
@@ -119,7 +119,7 @@ static void _send_BM1397(uint8_t header, uint8_t *data, uint8_t data_len, bool d
     }
 
     // send serial data
-    SERIAL_send(buf, total_length, debug);
+    return SERIAL_send(buf, total_length, debug) == total_length;
 }
 
 static void _send_read_address(void)
@@ -149,12 +149,12 @@ void BM1397_set_version_mask(uint32_t version_mask) {
     // placeholder
 }
 
-void BM1397_send_hash_frequency(float target_freq)
+bool BM1397_send_hash_frequency(float target_freq)
 {
     uint8_t fb_divider, refdiv, postdiv1, postdiv2;
     float frequency;
 
-    pll_get_parameters(target_freq, 60, 200, &fb_divider, &refdiv, &postdiv1, &postdiv2, &frequency);
+    if (!pll_get_parameters(target_freq, 60, 200, &fb_divider, &refdiv, &postdiv1, &postdiv2, &frequency)) return false;
 
     uint8_t vdo_scale = 0x40;
     uint8_t postdiv = ((postdiv1 & 0x7) << 4) + (postdiv2 & 0x7);
@@ -164,17 +164,18 @@ void BM1397_send_hash_frequency(float target_freq)
     for (int i = 0; i < 2; i++)
     {
         vTaskDelay(10 / portTICK_PERIOD_MS);
-        _send_BM1397((TYPE_CMD | GROUP_ALL | CMD_WRITE), prefreq1, 6, BM1397_SERIALTX_DEBUG);
+        if (!_send_BM1397((TYPE_CMD | GROUP_ALL | CMD_WRITE), prefreq1, 6, BM1397_SERIALTX_DEBUG)) return false;
     }
     for (int i = 0; i < 2; i++)
     {
         vTaskDelay(10 / portTICK_PERIOD_MS);
-        _send_BM1397((TYPE_CMD | GROUP_ALL | CMD_WRITE), freqbuf, 6, BM1397_SERIALTX_DEBUG);
+        if (!_send_BM1397((TYPE_CMD | GROUP_ALL | CMD_WRITE), freqbuf, 6, BM1397_SERIALTX_DEBUG)) return false;
     }
 
     vTaskDelay(10 / portTICK_PERIOD_MS);
 
     ESP_LOGI(TAG, "Setting Frequency to %g MHz (%g)", target_freq, frequency);
+    return true;
 }
 
 uint8_t BM1397_init(float frequency, uint16_t asic_count, uint16_t difficulty)
@@ -224,7 +225,7 @@ uint8_t BM1397_init(float frequency, uint16_t asic_count, uint16_t difficulty)
     BM1397_set_default_baud();
 
     //ramp up the hash frequency
-    do_frequency_transition(frequency, BM1397_send_hash_frequency);
+    if (!do_frequency_transition(frequency, BM1397_send_hash_frequency)) return 0;
 
     return chip_counter;
 }

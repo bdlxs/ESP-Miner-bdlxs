@@ -1,15 +1,13 @@
 @use "app/layout/styles/layout/layout";
+@use "app/components/home/dashboard";
 
-@font-face {
-    font-family: 'Nippo-Regular';
-    src: url(/assets/fonts/Nippo-Regular.woff2) format('woff2');
-    font-weight: 400;
-    font-display: swap;
-    font-style: normal;
+button, input, select, textarea {
+    font: inherit;
 }
 
-* {
-    font-family: 'Nippo-Regular';
+:where(a, button, summary, select, input, textarea):focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 /* Component theme supplied by provideOptimus(Aura). */
@@ -20,9 +18,9 @@
 
 
 /* You can add global styles to this file, and also import other style files */
-p-chart>div {
+p-chart > div {
     position: relative;
-    min-height: 40vh;
+    min-height: clamp(15rem, 35vh, 25rem);
 }
 
 .card {
@@ -111,26 +109,6 @@ p-chart>div {
     }
 }
 
-.p-button.p-button-text.color-dot {
-    &:enabled:hover {
-        background: var(--button-bg);
-    }
-    &:focus {
-        box-shadow: none;
-    }
-    &:enabled:focus {
-        box-shadow: none;
-    }
-}
-
-// Remove focus ring from theme color buttons
-button.color-dot {
-    &:focus {
-        outline: none !important;
-        box-shadow: none !important;
-    }
-}
-
 .p-togglebutton {
     &.p-highlight {
         background: var(--togglebutton-bg);
@@ -147,12 +125,15 @@ button.color-dot {
     background: transparent !important;
     transition: none !important;
     box-shadow: none !important;
-    outline: none !important;
 
     &:enabled:hover,
     &:enabled:focus {
         border-color: var(--togglebutton-hover-bg) !important;
     }
+}
+
+select.p-inputtext {
+    appearance: auto;
 }
 
 /* Progress Bar Theme Override */
@@ -256,9 +237,8 @@ button.color-dot {
 }
 
 .text-monospace {
-    line-break: anywhere;
-    font-family: monospace;
-    font-size: medium;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono);
 }
 
 /* AxeOS nested-menu transitions: replaces deprecated @angular/animations. */
@@ -310,4 +290,99 @@ button.color-dot {
 .password-field > .password-toggle:disabled {
     opacity: .65;
     cursor: default;
+}
+
+// AxeOS workspace. Keep custom accents inherited from the device theme.
+:root {
+    --sidebar-width: 15rem;
+    --topbar-height: 4.65rem;
+    --border-radius: 12px;
+    --page-gutter: clamp(1.05rem, 2.3vw, 2.65rem);
+    --accent-wash: color-mix(in srgb, var(--primary-color) 11%, transparent);
+    --primary-color: #ffac46;
+}
+.layout-topbar {
+    .topbar-brand {
+        gap: .6rem;
+        color: var(--primary-color);
+        font-size: 1.55rem;
+        font-weight: 720;
+        letter-spacing: -.055em;
+        span {color: var(--text-color)}
+        b {color: var(--primary-color)}
+        svg {width: 2.15rem; height: auto}
+    }
+    .topbar-host { color: var(--text-color); font-weight: 550; }
+    .device-id, .version-link {font: .85rem var(--font-mono); color: var(--text-color-secondary)}
+    .topbar-actions {align-items: center; gap: .45rem}
+    .version-link {margin-right: .55rem; &:hover {color: var(--primary-color)}}
+    .layout-topbar-button {border-radius: 8px; color: var(--text-color-secondary)}
+}
+@media(min-width:992px){
+    .layout-topbar .topbar-brand {order:-1; width:calc(var(--sidebar-width) - var(--page-gutter) - .75rem)}
+}
+@media(max-width:700px){
+    .layout-topbar {padding-inline:.65rem; .version-link, .device-id {display:none}}
+    .layout-topbar .topbar-actions {gap:0}
+}
+@media(max-width:395px){ .topbar-host {display:none} }
+.layout-sidebar {padding: 1.7rem 1rem}
+.layout-menu {
+    .nav-group {margin:.3rem .85rem .75rem; color:var(--text-color-secondary); font-size:.8rem; font-weight:600}
+    .nav-group:not(:first-child) {margin-top:1.9rem}
+    ul a {
+        margin-block:.15rem;
+        min-height:3rem;
+        padding-inline:.9rem;
+        border-radius:8px;
+        font-weight:500;
+        color:var(--text-color-secondary);
+        .layout-menuitem-icon {font-size:1.1rem; margin-right:.85rem}
+        &.active-route {background:var(--accent-wash);color:var(--primary-color);box-shadow:none}
+        &:hover {color:var(--text-color)}
+    }
+}
+.layout-main {
+    font-variant-numeric:tabular-nums;
+    h1 {font-weight:640; letter-spacing:-.04em}
+    h2 {font-size:1.18rem; letter-spacing:-.02em}
+    .page-header {margin-bottom:1.5rem}
+    .card {min-width:0}
+    .form-actions {padding-block:.65rem}
+    .p-inputtext,.p-select,.p-button {border-radius:7px}
+    .p-inputtext,.p-select {background:var(--surface-ground);border-color:var(--surface-border)}
+    .p-inputtext:focus,.p-select:focus-within {border-color:var(--primary-color)}
+    .p-button:not(.p-button-secondary,.p-button-danger,.p-button-text,.p-button-outlined) {color:var(--primary-color-text)}
+    .p-progressbar {background:var(--surface-border);border-radius:5px}
+    .p-progressbar-value {border-radius:5px}
+    .p-datatable-thead > tr > th {background:var(--surface-ground);color:var(--text-color-secondary)}
+    .p-datatable-tbody > tr {background:var(--surface-card)}
+    .p-datatable-tbody > tr:hover {background:var(--surface-hover)}
+}
+.performance p-chart > div {height:clamp(15rem,25vh,21rem);min-height:0}
+.dashboard-chart-selectors .axis-choice {width:11.5rem;max-width:100%;border:1px solid var(--surface-border)}
+@media(prefers-reduced-motion:reduce){
+    .layout-wrapper *, .layout-wrapper *::after, .layout-wrapper *::before {transition-duration:0s!important;animation-duration:0s!important}
+}
+.release-grid {
+    h2 i {color:var(--primary-color);margin-right:.65rem}
+    p {color:var(--text-color-secondary);line-height:1.55}
+    code {color:var(--text-color)}
+    progress {width:100%;accent-color:var(--primary-color)}
+}
+.system-layout {
+    display:grid;gap:1rem;align-items:start;
+    @media(min-width:1200px){grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+}
+.cooling-title {border-top:1px solid var(--surface-border);padding-top:1.3rem}
+.layout-main .page-narrow {
+    .p-inputtext,.p-select {width:100%;min-height:2.8rem}
+    .p-inputgroup {display:flex;gap:.45rem;input {min-width:0}}
+    .p-slider {background:var(--surface-border)}
+}
+.dashboard-chart-selectors .axis-choice .p-select-label {padding-inline-start:1.55rem!important}
+@media(max-width:767px){
+    .dashboard-chart-selectors .axis-choice {width:100%}
+    .dashboard-chart-selectors .p-select-label {padding-inline:.25rem}
+    .dashboard-chart-selectors .p-select-dropdown {width:1.7rem}
 }

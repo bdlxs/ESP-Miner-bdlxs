@@ -26,7 +26,7 @@ class StabilityGate(unittest.TestCase):
             (p/'telemetry.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in (self.rows if rows is None else rows)))
             if collection:
                 (p/'collection.json').write_text(json.dumps(self.collection))
-            return json.loads(subprocess.check_output(['python3', str(ROOT/'tools/analyze_stability_run.py'),
+            return json.loads(subprocess.check_output(['python3', str(ROOT/'tools/diagnostics/analyze_stability_run.py'),
                 directory, '--expected-version', 'candidate', '--expected-protocol', 'rust'], text=True))
 
     def test_complete_healthy_hour(self):

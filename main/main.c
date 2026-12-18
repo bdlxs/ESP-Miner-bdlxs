@@ -116,18 +116,16 @@ void app_main(void)
 
     SYSTEM_init_peripherals(&GLOBAL_STATE);
 
-    if (xTaskCreate(POWER_MANAGEMENT_task, "power management", 8192, (void *) &GLOBAL_STATE, 10, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Error creating power management task");
-    }
-    if (xTaskCreate(FAN_CONTROLLER_task, "fan_controller", 8192, (void *) &GLOBAL_STATE, 5, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Error creating fan controller task");
+    bool controls_ready = GLOBAL_STATE.POWER_MANAGEMENT_MODULE.peripherals_ready &&
+        xTaskCreate(FAN_CONTROLLER_task, "fan_controller", 8192, &GLOBAL_STATE, 5, NULL) == pdPASS &&
+        xTaskCreate(POWER_MANAGEMENT_task, "power management", 8192, &GLOBAL_STATE, 10, NULL) == pdPASS;
+    if (!controls_ready) {
+        GLOBAL_STATE.SYSTEM_MODULE.asic_status = "Power or thermal control unavailable";
+        ESP_LOGE(TAG, "Power or thermal control unavailable");
     }
 
     // start the API for AxeOS
     start_rest_server((void *) &GLOBAL_STATE);
-
-    // After mounting SPIFFS
-    SYSTEM_init_versions(&GLOBAL_STATE);
 
     // Initialize BAP interface
     esp_err_t bap_ret = BAP_init(&GLOBAL_STATE);
@@ -142,6 +140,12 @@ void app_main(void)
 
     // Wi-Fi joined and AxeOS is serving: a later firmware can be uploaded from here.
     confirm_running_app("Wi-Fi connected, web server running");
+
+    if (!controls_ready) return;
+    while (!GLOBAL_STATE.POWER_MANAGEMENT_MODULE.voltage_ready) {
+        if (GLOBAL_STATE.POWER_MANAGEMENT_MODULE.cooling) return;
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
 
     queue_init(&GLOBAL_STATE.stratum_queue);
 

@@ -51,10 +51,10 @@ jobs:
           export -f esptool.py
           mkdir -p release
           cp build/esp-miner.bin build/www.bin release/
-          for config in config-[0-9]*.cvs; do
-            board="${config#config-}"; board="${board%.cvs}"
+          for config in boards/config-[0-9]*.cvs; do
+            board="${config##*/config-}"; board="${board%.cvs}"
             python -m esp_idf_nvs_partition_gen generate "${config}" config.bin 0x6000 > /dev/null
-            ./merge_bin.sh -c "release/esp-miner-factory-${board}-${TAG}.bin"
+            ./tools/firmware/merge_bin.sh -c "release/esp-miner-factory-${board}-${TAG}.bin"
           done
           ls -l release
 

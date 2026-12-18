@@ -1,8 +1,16 @@
 #ifndef POWER_MANAGEMENT_TASK_H_
 #define POWER_MANAGEMENT_TASK_H_
 
+#include <stdbool.h>
+#include <stdint.h>
+
 typedef struct
 {
+    bool peripherals_ready;
+    _Atomic bool fan_fault;
+    _Atomic bool thermal_boost;
+    _Atomic bool cooling;
+    _Atomic bool voltage_ready;
     float fan_perc;
     uint16_t fan_rpm;
     uint16_t fan2_rpm;

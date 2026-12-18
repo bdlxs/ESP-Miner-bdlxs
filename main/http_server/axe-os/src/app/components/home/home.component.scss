@@ -13,7 +13,7 @@
     width: 100%;
     border-collapse: separate;
     border-spacing: 1px;
-    table-layout: fixes;
+    table-layout: fixed;
 
     th {
         padding: 0;
@@ -39,4 +39,9 @@
         margin: 0;
         overflow-wrap: anywhere;
     }
+}
+
+.dashboard-message {
+    display: block;
+    margin-bottom: .75rem;
 }

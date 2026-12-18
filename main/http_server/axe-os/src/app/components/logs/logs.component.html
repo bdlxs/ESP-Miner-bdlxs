@@ -1,10 +1,8 @@
 
-<div *ngIf="form != null" class="card" [ngClass]="{'is-expanded': isExpanded}">
+<div *ngIf="form != null" class="logs-page" [ngClass]="{'is-expanded': isExpanded}">
     <form [formGroup]="form">
-        <div class="flex justify-content-between flex-column md:align-items-center md:flex-row mb-3">
-            <h2 class="mb-0 h-3rem">
-                Realtime Logs
-            </h2>
+        <header class="page-header">
+            <h1>Logs</h1>
 
             <nav class="logs-toolbar w-full md:w-6" aria-label="Log controls">
                 <span class="logs-filter">
@@ -14,7 +12,7 @@
                         type="text"
                         aria-label="Case-sensitive log filter"
                         autocomplete="off"
-                        placeholder="Case-sensitive filter"
+                        placeholder="Filter logs"
                         id="filter"
                         formControlName="filter"/>
                 </span>
@@ -23,29 +21,32 @@
                         pp-button
                         icon="pi pi-{{stopScroll ? 'play' : 'pause'}}"
                         (click)="stopScroll = !stopScroll"
-                        pTooltip="{{stopScroll ? 'Start' : 'Stop'}} Scrolling"
+                        [ariaLabel]="stopScroll ? 'Resume scrolling' : 'Pause scrolling'"
+                        pTooltip="{{stopScroll ? 'Resume' : 'Pause'}} scrolling"
                         tooltipPosition="left">
                     </p-button>
                     <p-button
                         pp-button
                         icon="pi pi-trash"
                         (click)="clearLogs()"
-                        pTooltip="Clear Logs"
+                        ariaLabel="Clear logs"
+                        pTooltip="Clear logs"
                         tooltipPosition="left">
                     </p-button>
                     <p-button
                         pp-button
                         icon="pi pi-window-{{isExpanded ? 'minimize' : 'maximize'}}"
                         (click)="isExpanded = !isExpanded"
-                        pTooltip="{{isExpanded ? 'Minimize' : 'Maximize'}} Logs"
+                        [ariaLabel]="isExpanded ? 'Exit full screen' : 'Expand logs'"
+                        pTooltip="{{isExpanded ? 'Exit full screen' : 'Expand logs'}}"
                         tooltipPosition="left">
                     </p-button>
                 </div>
             </nav>
-        </div>
+        </header>
 
         <div id="logs" #scrollContainer>
-            <div *ngFor="let log of logs" [ngClass]="log.className">₿ {{log.text | ANSI}}</div>
+            <div *ngFor="let log of logs" [ngClass]="log.className">{{log.text | ANSI}}</div>
         </div>
     </form>
 </div>

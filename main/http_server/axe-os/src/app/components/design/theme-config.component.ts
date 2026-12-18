@@ -17,40 +17,32 @@ interface ThemeOption {
   standalone: false,
   selector: 'app-theme-config',
   template: `
-    <div class="card">
-      <div class="grid">
-        <div class="col-12">
-          <h5>Color Scheme</h5>
-          <div class="flex gap-3">
-            <div class="flex align-items-center">
-              <p-radiobutton name="colorScheme" [value]="'dark'" [(ngModel)]="selectedScheme"
-                (onClick)="changeColorScheme('dark')" inputId="dark"></p-radiobutton>
-              <label for="dark" class="ml-2">Dark</label>
-            </div>
-            <div class="flex align-items-center">
-              <p-radiobutton name="colorScheme" [value]="'light'" [(ngModel)]="selectedScheme"
-                (onClick)="changeColorScheme('light')" inputId="light"></p-radiobutton>
-              <label for="light" class="ml-2">Light</label>
-            </div>
-          </div>
+    <section class="card">
+      <h2>Appearance</h2>
+      <div class="theme-options" role="group" aria-label="Color scheme">
+        <div class="flex align-items-center gap-2">
+          <p-radiobutton name="colorScheme" [value]="'dark'" [(ngModel)]="selectedScheme"
+            (onClick)="changeColorScheme('dark')" inputId="dark"></p-radiobutton>
+          <label for="dark">Dark</label>
         </div>
-
-        <div class="col-12 mt-4">
-          <h5>Theme Colors</h5>
-          <div class="grid gap-2">
-            <div *ngFor="let theme of themes" class="col-2 theme-color">
-              <button pButton [class]="'p-button-rounded p-button-text color-dot'"
-                      [style.backgroundColor]="theme.primaryColor"
-                      style="width: 2rem; height: 2rem; border: none;"
-                      (click)="changeTheme(theme)">
-                <i *ngIf="theme.primaryColor === currentColor" class="pi pi-check selected-icon"></i>
-              </button>
-              <div class="text-sm mt-1">{{theme.name}}</div>
-            </div>
-          </div>
+        <div class="flex align-items-center gap-2">
+          <p-radiobutton name="colorScheme" [value]="'light'" [(ngModel)]="selectedScheme"
+            (onClick)="changeColorScheme('light')" inputId="light"></p-radiobutton>
+          <label for="light">Slate</label>
         </div>
       </div>
-    </div>
+
+      <h3>Accent color</h3>
+      <div class="theme-options" role="group" aria-label="Accent color">
+        <button *ngFor="let theme of themes" type="button" class="theme-color"
+          [attr.aria-pressed]="theme.primaryColor === currentColor" (click)="changeTheme(theme)">
+          <span class="theme-swatch" [style.backgroundColor]="theme.primaryColor" aria-hidden="true">
+            <i *ngIf="theme.primaryColor === currentColor" class="pi pi-check"></i>
+          </span>
+          {{ theme.name }}
+        </button>
+      </div>
+    </section>
   `,
   styleUrls: ['./design-component.scss']
 })
@@ -59,35 +51,35 @@ export class ThemeConfigComponent implements OnInit {
   currentColor: string = '';
   themes: ThemeOption[] = [
     {
-      name: 'Orange',
-      primaryColor: '#F7931A',
+      name: 'Amber',
+      primaryColor: '#FFAC46',
       accentColors: {
-        '--primary-color': '#F7931A',
-        '--primary-color-text': '#ffffff',
-        '--highlight-bg': '#F7931A',
-        '--highlight-text-color': '#ffffff',
-        '--focus-ring': '0 0 0 0.2rem rgba(247,147,26,0.2)',
+        '--primary-color': '#FFAC46',
+        '--primary-color-text': '#16100B',
+        '--highlight-bg': '#FFAC46',
+        '--highlight-text-color': '#16100B',
+        '--focus-ring': '0 0 0 0.2rem rgba(255,172,70,0.2)',
         // PrimeNG Slider
         '--slider-bg': '#dee2e6',
-        '--slider-range-bg': '#F7931A',
-        '--slider-handle-bg': '#F7931A',
+        '--slider-range-bg': '#FFAC46',
+        '--slider-handle-bg': '#FFAC46',
         // Progress Bar
         '--progressbar-bg': '#dee2e6',
-        '--progressbar-value-bg': '#F7931A',
+        '--progressbar-value-bg': '#FFAC46',
         // PrimeNG Checkbox
-        '--checkbox-border': '#F7931A',
-        '--checkbox-bg': '#F7931A',
-        '--checkbox-hover-bg': '#e58617',
+        '--checkbox-border': '#FFAC46',
+        '--checkbox-bg': '#FFAC46',
+        '--checkbox-hover-bg': '#FFC177',
         // PrimeNG Button
-        '--button-bg': '#F7931A',
-        '--button-hover-bg': '#e58617',
-        '--button-focus-shadow': '0 0 0 2px #ffffff, 0 0 0 4px #F7931A',
+        '--button-bg': '#FFAC46',
+        '--button-hover-bg': '#FFC177',
+        '--button-focus-shadow': '0 0 0 2px #ffffff, 0 0 0 4px #FFAC46',
         // Toggle button
-        '--togglebutton-bg': '#F7931A',
-        '--togglebutton-border': '1px solid #F7931A',
-        '--togglebutton-hover-bg': '#e58617',
-        '--togglebutton-hover-border': '1px solid #e58617',
-        '--togglebutton-text-color': '#ffffff'
+        '--togglebutton-bg': '#FFAC46',
+        '--togglebutton-border': '1px solid #FFAC46',
+        '--togglebutton-hover-bg': '#FFC177',
+        '--togglebutton-hover-border': '1px solid #FFC177',
+        '--togglebutton-text-color': '#16100B'
       }
     },
     {

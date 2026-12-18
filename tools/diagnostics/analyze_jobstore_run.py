@@ -13,9 +13,8 @@ parser.add_argument('--required-seconds', type=float, required=True)
 parser.add_argument('--expected-version', required=True)
 parser.add_argument('--expected-reconnects', type=int, default=0)
 args = parser.parse_args()
-root = Path(__file__).resolve().parents[1]
 report = json.loads(subprocess.check_output([
-    sys.executable, str(root / 'tools/analyze_stability_run.py'), str(args.directory),
+    sys.executable, str(Path(__file__).with_name('analyze_stability_run.py')), str(args.directory),
     '--required-seconds', str(args.required_seconds), '--expected-version', args.expected_version,
     '--expected-protocol', 'rust'], text=True))
 state = json.loads((args.directory / 'collection.json').read_text())

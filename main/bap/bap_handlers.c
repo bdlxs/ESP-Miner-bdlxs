@@ -18,6 +18,7 @@
 #include "bap_subscription.h"
 #include "bap.h"
 #include "asic.h"
+#include "asic_limits.h"
 
 static const char *TAG = "BAP_HANDLERS";
 
@@ -302,52 +303,35 @@ void BAP_handle_settings(const char *parameter, const char *value) {
     switch (param) {
         case BAP_PARAM_FREQUENCY:
             {
-                float target_frequency = atof(value);
-                
-                if (target_frequency < 100.0f || target_frequency > 800.0f) {
-                    ESP_LOGE(TAG, "Invalid frequency value: %.2f MHz (valid range: 100-800 MHz)", target_frequency);
+                char *end;
+                double target = strtod(value, &end);
+                if (end == value || *end || !asic_frequency_valid(target) ||
+                    bap_global_state->POWER_MANAGEMENT_MODULE.cooling) {
                     BAP_send_message(BAP_CMD_ERR, parameter, "invalid_range");
                     return;
                 }
-                
-                //ESP_LOGI(TAG, "Setting ASIC frequency to %.2f MHz", target_frequency);
-                
-                bool success = ASIC_set_frequency(bap_global_state, target_frequency);
-                
-                if (success) {
-                    //ESP_LOGI(TAG, "Frequency successfully set to %.2f MHz", target_frequency);
-                    
-                    bap_global_state->POWER_MANAGEMENT_MODULE.frequency_value = target_frequency;
-                    nvs_config_set_float(NVS_CONFIG_ASIC_FREQUENCY, target_frequency);
-                    
-                    char freq_str[32];
-                    snprintf(freq_str, sizeof(freq_str), "%.2f", target_frequency);
-                    BAP_send_message(BAP_CMD_ACK, parameter, freq_str);
-                } else {
-                    ESP_LOGE(TAG, "Failed to set frequency to %.2f MHz", target_frequency);
-                    BAP_send_message(BAP_CMD_ERR, parameter, "set_failed");
-                }
+                // Only the power task programs the PLL, after voltage sequencing.
+                nvs_config_set_float(NVS_CONFIG_ASIC_FREQUENCY, (float)target);
+                char text[32];
+                snprintf(text, sizeof(text), "%.2f", target);
+                BAP_send_message(BAP_CMD_ACK, parameter, text);
             }
             break;
 
         case BAP_PARAM_ASIC_VOLTAGE:
             {
-                uint16_t target_voltage_mv = (uint16_t)atoi(value);
-
-                if (target_voltage_mv < 700 || target_voltage_mv > 1400) {
-                    ESP_LOGE(TAG, "Invalid voltage value: %d mV (valid range: 700-1400 mV)", target_voltage_mv);
+                char *end;
+                long mv = strtol(value, &end, 10);
+                if (end == value || *end || mv > 1400 ||
+                    !asic_voltage_valid(&bap_global_state->DEVICE_CONFIG, mv) ||
+                    bap_global_state->POWER_MANAGEMENT_MODULE.cooling) {
                     BAP_send_message(BAP_CMD_ERR, parameter, "invalid_range");
                     return;
                 }
-
-                //ESP_LOGI(TAG, "Setting ASIC voltage to %d mV", target_voltage_mv);
-
-                nvs_config_set_u16(NVS_CONFIG_ASIC_VOLTAGE, target_voltage_mv);
-                //ESP_LOGI(TAG, "Voltage successfully set to %d mV", target_voltage_mv);
-
-                char voltage_str[32];
-                snprintf(voltage_str, sizeof(voltage_str), "%d", target_voltage_mv);
-                BAP_send_message(BAP_CMD_ACK, parameter, voltage_str);
+                nvs_config_set_u16(NVS_CONFIG_ASIC_VOLTAGE, (uint16_t)mv);
+                char text[32];
+                snprintf(text, sizeof(text), "%ld", mv);
+                BAP_send_message(BAP_CMD_ACK, parameter, text);
             }
             break;
 

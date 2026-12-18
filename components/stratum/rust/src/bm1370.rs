@@ -1,5 +1,5 @@
 //! ESP-Miner BM1370 wire compatibility adapter for pinned bm13xx-protocol.
-//! No allocation or UART access. See tools/RUST_BM1370_FR.md for byte order/id rules.
+//! No allocation or UART access. See doc/RUST_BM1370_FR.md for byte order/id rules.
 use bm13xx_protocol::response::{Response, ResponseType};
 use crc::{Algorithm, Crc};
 

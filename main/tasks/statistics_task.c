@@ -90,7 +90,7 @@ bool getStatisticData(uint16_t index, StatisticsDataPtr dataOut)
 {
     bool result = false;
 
-    if ((NULL == statisticsBuffer) || (NULL == dataOut) || (maxDataCount <= index)) {
+    if (!dataOut || index >= maxDataCount) {
         return result;
     }
 

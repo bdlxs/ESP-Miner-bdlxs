@@ -77,7 +77,7 @@ describe('HomeComponent', () => {
 
       expect(info.coinbaseOutputs).toEqual([]);
       expect(fixture.nativeElement.textContent).toContain('Hashrate');
-      expect(fixture.nativeElement.textContent).toContain('Block Header');
+      expect(fixture.nativeElement.textContent).toContain('Block header');
       expect(component.messages.some(m => m.type === 'NOT_SOLO_MINING' || m.type === 'NO_MINING_REWARD')).toBe(false);
     });
   }
@@ -116,7 +116,7 @@ describe('HomeComponent', () => {
       fixture.detectChanges();
 
       const blockCard: HTMLElement = fixture.nativeElement.querySelector('[data-testid="block-header"]');
-      expect(blockCard.textContent).toContain('Block details unavailable.');
+      expect(blockCard.textContent).toContain('Block details unavailable for this job.');
       expect(blockCard.textContent).not.toContain('Height');
       expect(fixture.nativeElement.textContent).toContain('Hashrate');
     });
@@ -133,7 +133,7 @@ describe('HomeComponent', () => {
     const blockCard: HTMLElement = fixture.nativeElement.querySelector('[data-testid="block-header"]');
     expect(blockCard.textContent).toContain('123456');
     expect(blockCard.textContent).toContain('--');
-    expect(blockCard.textContent).not.toContain('Block details unavailable.');
+    expect(blockCard.textContent).not.toContain('Block details unavailable for this job.');
   });
 
   it('should preserve a known zero coinbase amount', () => {
@@ -143,7 +143,7 @@ describe('HomeComponent', () => {
 
     const blockCard: HTMLElement = fixture.nativeElement.querySelector('[data-testid="block-header"]');
     expect(blockCard.textContent).toMatch(/Amount\s+0/);
-    expect(blockCard.textContent).not.toContain('Block details unavailable.');
+    expect(blockCard.textContent).not.toContain('Block details unavailable for this job.');
   });
 
   it('should display decoded Peercoin block data without Bitcoin solo payout warnings', () => {
@@ -275,6 +275,22 @@ describe('HomeComponent', () => {
     expect(TestBed.inject(LoadingService).loading$.value).toBe(false);
   });
 
+  it('scales a shared voltage column only once and keeps all 720 points', () => {
+    const api = TestBed.inject(SystemApiService);
+    const row = [1000, 20, 5000, 100];
+    vi.mocked(api.getStatistics).mockReturnValue(of({
+      labels: ['hashrate', 'power', 'voltage', 'timestamp'],
+      statistics: Array.from({ length: 720 }, () => row), currentTimestamp: 200
+    }));
+    component.form.patchValue({ chartY1Data: 'voltage', chartY2Data: 'voltage' }, { emitEvent: false });
+    component.clearDataPoints();
+    component['loadPreviousData']();
+    expect(row[2]).toBe(5000);
+    expect(component.chartY1Data).toHaveLength(720);
+    expect(component.chartY1Data[0]).toBe(5);
+    expect(component.chartY2Data[719]).toBe(5);
+  });
+
   it('replaces the previous live request when chart sources are reloaded', () => {
     let activeRequests = 0;
     const requests: Subscriber<SystemInfo>[] = [];
@@ -288,11 +304,25 @@ describe('HomeComponent', () => {
     recreateComponent();
     requests[0].next({ ...apiInfo });
     component.updateSystem();
+    expect(system.updateSystem).not.toHaveBeenCalled();
     expect(requests).toHaveLength(2);
     expect(activeRequests).toBe(1);
     requests[1].next({ ...apiInfo });
     expect(TestBed.inject(LoadingService).loading$.value).toBe(false);
     fixture.destroy();
     expect(activeRequests).toBe(0);
+  });
+
+  it('uses the hottest ASIC and thermal limits returned by the firmware', () => {
+    updates.next({ ...apiInfo, temp: 59, temp2: 71, asicShutdown: 75, vrShutdown: 105, overheat_mode: 0 });
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('.cooling');
+    expect(component.chartOptions.scales.x.max - component.chartOptions.scales.x.min).toBe(10000);
+    expect(card.textContent).toContain('71 °C');
+    expect(card.textContent).toContain('Thermal alert');
+    expect(card.textContent).toContain('VR 105 °C');
+    updates.next({ ...apiInfo, temp: 80, temp2: -1 });
+    fixture.detectChanges();
+    expect(card.querySelector('.reading').getAttribute('stroke-dasharray')).toBe('100 100');
   });
 });

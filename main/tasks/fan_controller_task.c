@@ -26,6 +26,19 @@
 
 static const char * TAG = "fan_controller";
 
+static void apply_fan(GlobalState *state, float percent)
+{
+    PowerManagementModule *pm = &state->POWER_MANAGEMENT_MODULE;
+    if (!pm->fan_fault && fabsf(pm->fan_perc - percent) <= EPSILON) return;
+    if (Thermal_set_fan_percent(&state->DEVICE_CONFIG, percent / 100.0f) != ESP_OK) {
+        if (!pm->fan_fault) ESP_LOGE(TAG, "Fan command failed, retrying at full speed");
+        pm->fan_fault = true;
+        return;
+    }
+    pm->fan_perc = percent;
+    pm->fan_fault = false;
+}
+
 void FAN_CONTROLLER_task(void * pvParameters)
 {
     ESP_LOGI(TAG, "Starting");
@@ -35,7 +48,7 @@ void FAN_CONTROLLER_task(void * pvParameters)
     float pid_input = 0;
     float pid_output = 0;
     float pid_setPoint = nvs_config_get_u16(NVS_CONFIG_TEMP_TARGET);
-    uint16_t pid_output_min = 0;
+    uint16_t pid_output_min = UINT16_MAX;
     int log_counter = 0;
 
     GlobalState * GLOBAL_STATE = (GlobalState *) pvParameters;
@@ -52,14 +65,8 @@ void FAN_CONTROLLER_task(void * pvParameters)
     TickType_t taskWakeTime = xTaskGetTickCount();
 
     while (1) {
-        if (nvs_config_get_bool(NVS_CONFIG_OVERHEAT_MODE)) {
-            if (fabs(power_management->fan_perc - 100) > EPSILON) {
-                ESP_LOGW(TAG, "Overheat mode, setting fan to 100%%");
-                power_management->fan_perc = 100;
-                if (Thermal_set_fan_percent(&GLOBAL_STATE->DEVICE_CONFIG, 1.0f) != ESP_OK) {
-                    exit(EXIT_FAILURE);
-                }
-            }
+        if (power_management->thermal_boost || power_management->fan_fault || power_management->cooling || nvs_config_get_bool(NVS_CONFIG_OVERHEAT_MODE)) {
+            apply_fan(GLOBAL_STATE, 100);
         } else {
             //enable the PID auto control for the FAN if set
             if (nvs_config_get_bool(NVS_CONFIG_AUTO_FAN_SPEED)) {
@@ -87,12 +94,7 @@ void FAN_CONTROLLER_task(void * pvParameters)
                     // Uncomment for debugging PID output directly after compute
                     // ESP_LOGD(TAG, "DEBUG: PID raw output: %.2f%%, Input: %.1f, SetPoint: %.1f", pid_output, pid_input, pid_setPoint);
 
-                    if (fabs(power_management->fan_perc - pid_output) > EPSILON) {
-                        power_management->fan_perc = pid_output;
-                        if (Thermal_set_fan_percent(&GLOBAL_STATE->DEVICE_CONFIG, pid_output / 100.0f) != ESP_OK) {
-                            exit(EXIT_FAILURE);
-                        }
-                    }
+                    apply_fan(GLOBAL_STATE, pid_output);
 
                     log_counter += POLL_TIME_MS;
                     if (log_counter >= LOG_TIME_MS) {
@@ -100,23 +102,12 @@ void FAN_CONTROLLER_task(void * pvParameters)
                         ESP_LOGI(TAG, "Temp: %.1f °C, SetPoint: %.1f °C, Output: %.1f%%", pid_input, pid_setPoint, pid_output);
                     }
                 } else {
-                    if (fabs(power_management->fan_perc - 70) > EPSILON) {
-                        ESP_LOGI(TAG, "Temperature sensor starting up, setting fan to 70%%");
-                        power_management->fan_perc = 70;
-                        if (Thermal_set_fan_percent(&GLOBAL_STATE->DEVICE_CONFIG, 0.7f) != ESP_OK) {
-                            exit(EXIT_FAILURE);
-                        }
-                    }
+                    apply_fan(GLOBAL_STATE, 70);
                 }
             } else { // Manual fan speed
                 uint16_t fan_perc = nvs_config_get_u16(NVS_CONFIG_MANUAL_FAN_SPEED);
                 if (fan_perc > 100) fan_perc = 100;
-                if (fabs(power_management->fan_perc - fan_perc) > EPSILON) {
-                    power_management->fan_perc = fan_perc;
-                    if (Thermal_set_fan_percent(&GLOBAL_STATE->DEVICE_CONFIG, fan_perc / 100.0f) != ESP_OK) {
-                        exit(EXIT_FAILURE);
-                    }
-                }
+                apply_fan(GLOBAL_STATE, fan_perc);
             }
         }
 

@@ -1,4 +1,5 @@
 #include "coinbase_decoder.h"
+#include "cashaddr.h"
 #include "utils.h"
 #include "segwit_addr.h"
 #include "libbase58.h"
@@ -49,6 +50,16 @@ bool coinbase_decode_varint(const uint8_t *data, size_t data_len, size_t *offset
     return true;
 }
 
+static bool encode_hash_address(const mining_network_params_t *params, bool script_hash,
+                                const uint8_t hash[20], char *output, size_t output_len)
+{
+    if (params->cashaddr_prefix) {
+        return cashaddr_encode(params->cashaddr_prefix, script_hash, hash, 20, output, output_len);
+    }
+    uint8_t prefix = script_hash ? params->script_prefix : params->pubkey_prefix;
+    return b58check_enc(output, &output_len, prefix, hash, 20);
+}
+
 static void decode_address(const uint8_t *script, size_t script_len,
                            char *output, size_t output_len, mining_network_t network) {
     const mining_network_params_t *params = mining_network_params(network);
@@ -66,10 +77,9 @@ static void decode_address(const uint8_t *script, size_t script_len,
     bool uncompressed_key = script_len == 67 && script[0] == 65 && script[1] == 0x04;
     if ((compressed_key || uncompressed_key) && script[script_len - 1] == OP_CHECKSIG) {
         uint8_t sha256[32], key_hash[20];
-        size_t b58sz = output_len;
         sha256_digest(script + 1, script_len - 2, sha256);
         ripemd160_digest(sha256, sizeof(sha256), key_hash);
-        if (b58check_enc(output, &b58sz, params->pubkey_prefix, key_hash, sizeof(key_hash))) {
+        if (encode_hash_address(params, false, key_hash, output, output_len)) {
             return;
         }
         snprintf(output, output_len, "P2PK: address unavailable");
@@ -79,9 +89,7 @@ static void decode_address(const uint8_t *script, size_t script_len,
     // P2PKH: OP_DUP OP_HASH160 <20 bytes> OP_EQUALVERIFY OP_CHECKSIG
     if (script_len == 25 && script[0] == OP_DUP && script[1] == OP_HASH160 && 
         script[2] == OP_PUSHDATA_20 && script[23] == OP_EQUALVERIFY && script[24] == OP_CHECKSIG) {
-        size_t b58sz = output_len;
-        // 0x00 is version for Mainnet P2PKH
-        if (b58check_enc(output, &b58sz, params->pubkey_prefix, script + 3, 20)) {
+        if (encode_hash_address(params, false, script + 3, output, output_len)) {
             return;
         }
         // Fallback
@@ -92,9 +100,7 @@ static void decode_address(const uint8_t *script, size_t script_len,
     
     // P2SH: OP_HASH160 <20 bytes> OP_EQUAL
     if (script_len == 23 && script[0] == OP_HASH160 && script[1] == OP_PUSHDATA_20 && script[22] == OP_EQUAL) {
-        size_t b58sz = output_len;
-        // 0x05 is version for Mainnet P2SH
-        if (b58check_enc(output, &b58sz, params->script_prefix, script + 2, 20)) {
+        if (encode_hash_address(params, true, script + 2, output, output_len)) {
             return;
         }
         // Fallback
@@ -102,9 +108,16 @@ static void decode_address(const uint8_t *script, size_t script_len,
         bin2hex(script + 2, 20, output + 5, output_len - 5);
         return;
     }
-    
+
+    // P2SH32: OP_HASH256 <32 bytes> OP_EQUAL.
+    if (params->cashaddr_extended && script_len == 35 && script[0] == OP_HASH256 &&
+        script[1] == OP_PUSHDATA_32 && script[34] == OP_EQUAL &&
+        cashaddr_encode(params->cashaddr_prefix, true, script + 2, 32, output, output_len)) {
+        return;
+    }
+
     // P2WPKH: OP_0 <20 bytes>
-    if (script_len == 22 && script[0] == OP_0 && script[1] == OP_PUSHDATA_20) {
+    if (params->hrp && script_len == 22 && script[0] == OP_0 && script[1] == OP_PUSHDATA_20) {
         if (segwit_addr_encode(output, params->hrp, 0, script + 2, 20)) {
             return;
         }
@@ -115,7 +128,7 @@ static void decode_address(const uint8_t *script, size_t script_len,
     }
     
     // P2WSH: OP_0 <32 bytes>
-    if (script_len == 34 && script[0] == OP_0 && script[1] == OP_PUSHDATA_32) {
+    if (params->hrp && script_len == 34 && script[0] == OP_0 && script[1] == OP_PUSHDATA_32) {
         if (segwit_addr_encode(output, params->hrp, 0, script + 2, 32)) {
             return;
         }
@@ -126,7 +139,7 @@ static void decode_address(const uint8_t *script, size_t script_len,
     }
     
     // P2TR: OP_1 <32 bytes>
-    if (script_len == 34 && script[0] == OP_1 && script[1] == OP_PUSHDATA_32) {
+    if (params->hrp && script_len == 34 && script[0] == OP_1 && script[1] == OP_PUSHDATA_32) {
         if (segwit_addr_encode(output, params->hrp, 1, script + 2, 32)) {
             return;
         }
@@ -256,7 +269,7 @@ static esp_err_t process_notification(const mining_notify *notification,
     if (!notification || !notification->coinbase_1 || !notification->coinbase_2 ||
         !extranonce1 || !user_address || !result || extranonce2_len < 0 ||
         extranonce2_len > MAX_EXTRANONCE_2_LEN || network < MINING_NETWORK_AUTO ||
-        network > MINING_NETWORK_DIGIBYTE) return ESP_ERR_INVALID_ARG;
+        network > MINING_NETWORK_MAX) return ESP_ERR_INVALID_ARG;
 
     memset(result, 0, sizeof(*result));
     result->network_difficulty = networkDifficulty(notification->target);

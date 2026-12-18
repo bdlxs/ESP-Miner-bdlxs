@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Three isolated diagnostic images; no flashing or root sdkconfig/binary changes.
 set -euo pipefail
-protocol_repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+protocol_repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd -- "$protocol_repo"
 command -v idf.py >/dev/null || { echo "Source ESP-IDF export.sh first" >&2; exit 1; }
 cargo +axeos-esp build --manifest-path components/stratum/rust/Cargo.toml \

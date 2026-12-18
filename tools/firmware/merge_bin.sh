@@ -5,7 +5,7 @@ BOOTLOADER_BIN="build/bootloader/bootloader.bin"
 BOOTLOADER_BIN_ADDR=0x0
 PARTITION_TABLE="build/partition_table/partition-table.bin"
 PARTITION_TABLE_ADDR=0x8000
-CONFIG_BIN="config.bin"
+CONFIG_BIN="${ESP_MINER_CONFIG_BIN:-config.bin}"
 CONFIG_BIN_ADDR=0x9000
 MINER_BIN="build/esp-miner.bin"
 MINER_BIN_ADDR=0x10000
@@ -17,8 +17,8 @@ OTA_BIN_ADDR=0xf10000
 BINS_DEFAULT=($BOOTLOADER_BIN $PARTITION_TABLE $MINER_BIN $WWW_BIN $OTA_BIN)
 BINS_AND_ADDRS_DEFAULT=($BOOTLOADER_BIN_ADDR $BOOTLOADER_BIN $PARTITION_TABLE_ADDR $PARTITION_TABLE $MINER_BIN_ADDR $MINER_BIN $WWW_BIN_ADDR $WWW_BIN $OTA_BIN_ADDR $OTA_BIN)
 
-BINS_WITH_CONFIG=($BOOTLOADER_BIN $PARTITION_TABLE $CONFIG_BIN $MINER_BIN $WWW_BIN $OTA_BIN)
-BINS_AND_ADDRS_WITH_CONFIG=($BOOTLOADER_BIN_ADDR $BOOTLOADER_BIN $PARTITION_TABLE_ADDR $PARTITION_TABLE $CONFIG_BIN_ADDR $CONFIG_BIN $MINER_BIN_ADDR $MINER_BIN $WWW_BIN_ADDR $WWW_BIN $OTA_BIN_ADDR $OTA_BIN)
+BINS_WITH_CONFIG=($BOOTLOADER_BIN $PARTITION_TABLE "$CONFIG_BIN" $MINER_BIN $WWW_BIN $OTA_BIN)
+BINS_AND_ADDRS_WITH_CONFIG=($BOOTLOADER_BIN_ADDR $BOOTLOADER_BIN $PARTITION_TABLE_ADDR $PARTITION_TABLE $CONFIG_BIN_ADDR "$CONFIG_BIN" $MINER_BIN_ADDR $MINER_BIN $WWW_BIN_ADDR $WWW_BIN $OTA_BIN_ADDR $OTA_BIN)
 
 BINS_UPDATE=($MINER_BIN $WWW_BIN $OTA_BIN)
 BINS_AND_ADDRS_UPDATE=($MINER_BIN_ADDR $MINER_BIN $WWW_BIN_ADDR $WWW_BIN $OTA_BIN_ADDR $OTA_BIN)
@@ -99,16 +99,16 @@ selected_bins_and_addrs=()
 esptool_leading_args="--chip esp32s3 merge_bin --flash_mode dio --flash_size 16MB --flash_freq 80m"
 
 if [ "$update_only" -eq 1 ]; then
-    selected_bins+=(${BINS_UPDATE[@]})
-    selected_bins_and_addrs+=(${BINS_AND_ADDRS_UPDATE[@]})
+    selected_bins+=("${BINS_UPDATE[@]}")
+    selected_bins_and_addrs+=("${BINS_AND_ADDRS_UPDATE[@]}")
     esptool_leading_args+=" --format hex"
 else
     if [ "$with_config" -eq 1 ]; then
-        selected_bins+=(${BINS_WITH_CONFIG[@]})
-        selected_bins_and_addrs+=(${BINS_AND_ADDRS_WITH_CONFIG[@]})
+        selected_bins+=("${BINS_WITH_CONFIG[@]}")
+        selected_bins_and_addrs+=("${BINS_AND_ADDRS_WITH_CONFIG[@]}")
     else
-        selected_bins+=(${BINS_DEFAULT[@]})
-        selected_bins_and_addrs+=(${BINS_AND_ADDRS_DEFAULT[@]})
+        selected_bins+=("${BINS_DEFAULT[@]}")
+        selected_bins_and_addrs+=("${BINS_AND_ADDRS_DEFAULT[@]}")
     fi
 fi
 

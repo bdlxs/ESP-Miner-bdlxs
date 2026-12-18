@@ -17,6 +17,7 @@ static const char *TAG = "asic";
 
 uint8_t ASIC_init(GlobalState * GLOBAL_STATE)
 {
+    reset_frequency_transition();
     ESP_LOGI(TAG, "Initializing %dx %s", GLOBAL_STATE->DEVICE_CONFIG.family.asic_count, GLOBAL_STATE->DEVICE_CONFIG.family.asic.name);
 
     switch (GLOBAL_STATE->DEVICE_CONFIG.family.asic.id) {
@@ -102,17 +103,13 @@ bool ASIC_set_frequency(GlobalState * GLOBAL_STATE, float frequency)
 {
     switch (GLOBAL_STATE->DEVICE_CONFIG.family.asic.id) {
         case BM1397:
-            do_frequency_transition(frequency, BM1397_send_hash_frequency);
-            return true;
+            return do_frequency_transition(frequency, BM1397_send_hash_frequency);
         case BM1366:
-            do_frequency_transition(frequency, BM1366_send_hash_frequency);
-            return true;
+            return do_frequency_transition(frequency, BM1366_send_hash_frequency);
         case BM1368:
-            do_frequency_transition(frequency, BM1368_send_hash_frequency);
-            return true;
+            return do_frequency_transition(frequency, BM1368_send_hash_frequency);
         case BM1370:
-            do_frequency_transition(frequency, BM1370_send_hash_frequency);
-            return true;
+            return do_frequency_transition(frequency, BM1370_send_hash_frequency);
     }
     return false;
 }

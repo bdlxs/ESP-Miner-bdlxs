@@ -1,7 +1,4 @@
-import { ChangeDetectionStrategy, Component, ViewChild, AfterViewInit } from '@angular/core';
-import { FormGroup } from '@angular/forms';
-import { Observable } from 'rxjs';
-import { NetworkEditComponent } from '../network-edit/network.edit.component';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -10,14 +7,4 @@ import { NetworkEditComponent } from '../network-edit/network.edit.component';
   templateUrl: './network.component.html',
   styleUrls: ['./network.component.scss'],
 })
-export class NetworkComponent implements AfterViewInit {
-  form$!: Observable<FormGroup | null>;
-
-  @ViewChild(NetworkEditComponent) networkEditComponent!: NetworkEditComponent;
-
-  constructor() {}
-
-  ngAfterViewInit() {
-    this.form$ = this.networkEditComponent.form$;
-  }
-}
+export class NetworkComponent {}

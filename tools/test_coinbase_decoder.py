@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix='axeos-coinbase-test-') as temporary:
         '#define DGB_TOTAL ' + str(dgb['expected_total_atoms']) + 'ULL',
         '#define DGB_PAYOUT_ADDRESS ' + json.dumps(dgb['expected_outputs'][-1]['address']),
     ]) + '\n')
-    common_sources = ['components/stratum/base58.c', 'components/stratum/segwit_addr.c',
+    common_sources = ['components/stratum/base58.c', 'components/stratum/segwit_addr.c', 'components/stratum/cashaddr.c',
                       'components/stratum/utils.c', 'components/stratum/mining_network.c',
                       'components/stratum/bitcoin_hash.c']
     decoder = root / 'components/stratum/coinbase_decoder.c'

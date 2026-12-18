@@ -1,4 +1,5 @@
 #include "mining_network.h"
+#include "cashaddr.h"
 #include "libbase58.h"
 #include "segwit_addr.h"
 #include "bitcoin_hash.h"
@@ -6,10 +7,16 @@
 #include <string.h>
 #include <strings.h>
 
-static const mining_network_params_t bitcoin = {"BTC", "bc", 0, 5, 8};
-static const mining_network_params_t peercoin = {"PPC", "pc", 55, 117, 6};
-/* DigiByte Core mainnet: P2PKH=30, P2SH=63 (legacy=5), HRP=dgb, COIN=1e8. */
-static const mining_network_params_t digibyte = {"DGB", "dgb", 30, 63, 8};
+static const mining_network_params_t networks[] = {
+    [MINING_NETWORK_BITCOIN] = {"BTC", "bc", 0, 5, 8, NULL, false},
+    [MINING_NETWORK_PEERCOIN] = {"PPC", "pc", 55, 117, 6, NULL, false},
+    [MINING_NETWORK_DIGIBYTE] = {"DGB", "dgb", 30, 63, 8, NULL, false},
+    [MINING_NETWORK_BITCOIN_CASH] = {"BCH", NULL, 0, 5, 8, "bitcoincash", true},
+    [MINING_NETWORK_BITCOIN_II] = {"BC2", "bc", 0, 5, 8, NULL, false},
+    [MINING_NETWORK_BITCOIN_CASH_II] = {"BCH2", NULL, 0, 5, 8, "bitcoincashii", false},
+    [MINING_NETWORK_ECASH] = {"XEC", NULL, 0, 5, 2, "ecash", false},
+    [MINING_NETWORK_FRACTAL_BITCOIN] = {"FB", "bc", 0, 5, 8, NULL, false},
+};
 
 static bool address_sha256(void *digest, const void *data, size_t size)
 {
@@ -19,11 +26,8 @@ static bool address_sha256(void *digest, const void *data, size_t size)
 
 const mining_network_params_t *mining_network_params(mining_network_t network)
 {
-    switch (network) {
-        case MINING_NETWORK_PEERCOIN: return &peercoin;
-        case MINING_NETWORK_DIGIBYTE: return &digibyte;
-        default: return &bitcoin;
-    }
+    if (network <= MINING_NETWORK_AUTO || network > MINING_NETWORK_MAX) network = MINING_NETWORK_BITCOIN;
+    return &networks[network];
 }
 
 static int base58_version(const char *address, uint8_t bytes[25])
@@ -52,9 +56,58 @@ mining_network_t mining_network_resolve(mining_network_t configured, const char 
     size_t size;
     if (segwit_addr_decode(&witness_version, program, &size, "dgb", address)) return MINING_NETWORK_DIGIBYTE;
     if (segwit_addr_decode(&witness_version, program, &size, "pc", address)) return MINING_NETWORK_PEERCOIN;
-    // Account usernames and legacy DGB P2SH (prefix 5) are ambiguous. The pool
-    // selector supplies the network explicitly; Auto preserves the BTC default.
+    for (mining_network_t network = MINING_NETWORK_BITCOIN_CASH; network <= MINING_NETWORK_MAX; network++) {
+        const mining_network_params_t *params = mining_network_params(network);
+        bool script_hash;
+        if (params->cashaddr_prefix &&
+            cashaddr_decode(params->cashaddr_prefix, address, params->cashaddr_extended, &script_hash, program, &size)) {
+            return network;
+        }
+    }
+    // Account names and addresses shared by multiple chains default to BTC.
     return MINING_NETWORK_BITCOIN;
+}
+
+static mining_network_t bcmonster_network(const char *host, uint16_t port)
+{
+    static const char domain[] = "bcmonster.com";
+    static const char stratum[] = "stratum.bcmonster.com";
+    if (!host) return MINING_NETWORK_AUTO;
+    size_t length = strlen(host);
+    if (length && host[length - 1] == '.') length--;
+    if (!((length == sizeof(domain) - 1 && !strncasecmp(host, domain, length)) ||
+          (length == sizeof(stratum) - 1 && !strncasecmp(host, stratum, length)))) return MINING_NETWORK_AUTO;
+
+    // https://bcmonster.com/faq.html lists pool, solo, ESP32 and TLS ports.
+    switch (port) {
+        case 3333: case 3334: case 3335: case 3336: case 3337: case 3338:
+        case 3443: case 3444: case 3445: case 3446: case 9989: case 9999:
+            return MINING_NETWORK_BITCOIN;
+        case 1111: case 1112: case 1113: case 1114: case 1115: case 1116: case 9985: case 9995:
+            return MINING_NETWORK_PEERCOIN;
+        case 4444: case 4445: case 4446: case 4447: case 4448: case 4449: case 9986: case 9996:
+            return MINING_NETWORK_DIGIBYTE;
+        case 3555: case 3556: case 3557: case 3558: case 3559: case 3560:
+        case 3663: case 3664: case 3667: case 3668: case 9984: case 9994:
+            return MINING_NETWORK_BITCOIN_CASH;
+        case 7777: case 7778: case 7779: case 7780: case 7781: case 7782: case 9987: case 9997:
+            return MINING_NETWORK_BITCOIN_II;
+        case 8888: case 8889: case 8890: case 8891: case 8892: case 8893: case 9988: case 9998:
+            return MINING_NETWORK_BITCOIN_CASH_II;
+        case 2222: case 2223: case 2224: case 2225: case 2226: case 2227: case 9982: case 9992:
+            return MINING_NETWORK_ECASH;
+        case 5555: case 5556: case 5557: case 5558: case 5559: case 5560: case 9983: case 9993:
+            return MINING_NETWORK_FRACTAL_BITCOIN;
+        default:
+            return MINING_NETWORK_AUTO;
+    }
+}
+
+mining_network_t mining_network_resolve_pool(mining_network_t configured, const char *user,
+                                             const char *host, uint16_t port)
+{
+    if (configured == MINING_NETWORK_AUTO) configured = bcmonster_network(host, port);
+    return mining_network_resolve(configured, user);
 }
 
 void mining_network_normalize_address(mining_network_t network, const char *address,
@@ -63,6 +116,21 @@ void mining_network_normalize_address(mining_network_t network, const char *addr
     if (!capacity) return;
     snprintf(output, capacity, "%s", address);
     uint8_t decoded[25];
+    const mining_network_params_t *params = mining_network_params(network);
+    if (params->cashaddr_prefix) {
+        uint8_t hash[32];
+        bool script_hash;
+        size_t hash_len;
+        if (cashaddr_decode(params->cashaddr_prefix, address, params->cashaddr_extended, &script_hash, hash, &hash_len)) {
+            cashaddr_encode(params->cashaddr_prefix, script_hash, hash, hash_len, output, capacity);
+        } else {
+            int version = base58_version(address, decoded);
+            if (version == params->pubkey_prefix || version == params->script_prefix) {
+                cashaddr_encode(params->cashaddr_prefix, version == params->script_prefix, decoded + 1, 20, output, capacity);
+            }
+        }
+        return;
+    }
     if (network == MINING_NETWORK_DIGIBYTE && base58_version(address, decoded) == 5) {
         size_t size = capacity;
         b58check_enc(output, &size, 63, decoded + 1, 20);
@@ -71,7 +139,7 @@ void mining_network_normalize_address(mining_network_t network, const char *addr
     int version;
     uint8_t program[40];
     size_t size;
-    const char *hrp = mining_network_params(network)->hrp;
+    const char *hrp = params->hrp;
     if (capacity >= 91 && segwit_addr_decode(&version, program, &size, hrp, address))
         segwit_addr_encode(output, hrp, version, program, size);
 }

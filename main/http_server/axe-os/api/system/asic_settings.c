@@ -4,6 +4,7 @@
 #include "cJSON.h"
 #include "global_state.h"
 #include "asic.h"
+#include "asic_limits.h"
 #include "http_server.h"
 
 static int system_asic_prebuffer_len = 256;
@@ -56,6 +57,9 @@ esp_err_t GET_system_asic(httpd_req_t *req)
     cJSON_AddItemToObject(root, "frequencyOptions", freqOptions);
 
     cJSON_AddNumberToObject(root, "defaultVoltage", GLOBAL_STATE->DEVICE_CONFIG.family.asic.default_voltage_mv);
+
+    cJSON_AddNumberToObject(root, "minCoreVoltage", asic_min_mv(&GLOBAL_STATE->DEVICE_CONFIG));
+    cJSON_AddNumberToObject(root, "maxCoreVoltage", asic_max_mv(&GLOBAL_STATE->DEVICE_CONFIG));
 
     cJSON *voltageOptions = cJSON_CreateArray();
     count = 0;

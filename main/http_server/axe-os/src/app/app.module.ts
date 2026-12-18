@@ -1,4 +1,3 @@
-import 'chartjs-adapter-moment';
 
 import { CommonModule, HashLocationStrategy, LocationStrategy } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
@@ -13,12 +12,11 @@ import { ApiModule, Configuration } from './generated';
 import { EditComponent } from './components/edit/edit.component';
 import { PoolComponent } from './components/pool/pool.component';
 import { NetworkEditComponent } from './components/network-edit/network.edit.component';
+import { CoolingComponent } from './components/home/cooling.component';
 import { HomeComponent } from './components/home/home.component';
 import { ModalComponent } from './components/modal/modal.component';
 import { TooltipIconComponent } from './components/tooltip-icon/tooltip-icon.component';
 import { TooltipTextIconComponent } from './components/tooltip-text-icon/tooltip-text-icon.component';
-import { ConfettiComponent } from './components/confetti/confetti.component';
-import { SnowflakesComponent } from './components/snowflakes/snowflakes.component';
 import { LogsComponent } from './components/logs/logs.component';
 import { SystemComponent } from './components/system/system.component';
 import { UpdateComponent } from './components/update/update.component';
@@ -51,8 +49,6 @@ const components = [
   ModalComponent,
   TooltipIconComponent,
   TooltipTextIconComponent,
-  ConfettiComponent,
-  SnowflakesComponent,
   NetworkComponent,
   SettingsComponent,
   LogsComponent,
@@ -80,6 +76,7 @@ const components = [
   ],
   imports: [
     BrowserModule,
+    CoolingComponent,
     AppRoutingModule,
     ReactiveFormsModule,
     FormsModule,

@@ -5,7 +5,7 @@ import { ToastrService } from '@openng/ngx-toastr';
 import { forkJoin, startWith, Subject, takeUntil, pairwise, BehaviorSubject, Observable } from 'rxjs';
 import { LoadingService } from 'src/app/services/loading.service';
 import { SystemApiService } from 'src/app/services/system.service';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
 type Dropdown = {
   name: string;
@@ -42,6 +42,12 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
   public defaultVoltage: number = 0;
   public voltageOptions: number[] = [];
 
+  private displaySteps = [...DISPLAY_TIMEOUT_STEPS];
+  private statsSteps = [...STATS_FREQUENCY_STEPS];
+  public thermalPolicy = '';
+  public minMv = 700;
+  public maxMv = 1500;
+  private reload$ = new Subject<void>();
   private destroy$ = new Subject<void>();
 
   public displays = ["NONE", "SSD1306 (128x32)", "SSD1309 (128x64)", "SH1107 (64x128)", "SH1107 (128x128)"];
@@ -55,38 +61,15 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
     private toastr: ToastrService,
     private loadingService: LoadingService,
     private route: ActivatedRoute,
+    private router: Router,
   ) {
-    // Check URL parameter for settings unlock
-    this.route.queryParams.subscribe(params => {
-      const urlOcParam = params['oc'] !== undefined;
-      if (urlOcParam) {
-        // If ?oc is in URL, enable overclock and save to NVS
-        this.settingsUnlocked = true;
-        this.saveOverclockSetting(1);
-        console.log(
-          '🎉 The ancient seals have been broken!\n' +
-          '⚡ Unlimited power flows through your miner...\n' +
-          '🔧 You can now set custom frequency and voltage values.\n' +
-          '⚠️ Remember: with great power comes great responsibility!'
-        );
-      } else {
-        // If ?oc is not in URL, check NVS setting (will be loaded in ngOnInit)
-        console.log('🔒 Here be dragons! Advanced settings are locked for your protection. \n' +
-          'Only the bravest miners dare to venture forth... \n' +
-          'If you wish to unlock dangerous overclocking powers, add: %c?oc',
-          'color: #ff4400; text-decoration: underline; cursor: pointer; font-weight: bold;',
-          'to the current URL'
-        );
-      }
-    });
-
     this.displayTimeoutControl = new FormControl();
     this.displayTimeoutControl.valueChanges.pipe(pairwise()).subscribe(([prev, next]) => {
       if (prev === next) {
         return;
       }
 
-      this.form.patchValue({ displayTimeout: DISPLAY_TIMEOUT_STEPS[next] });
+      this.form.patchValue({ displayTimeout: this.displaySteps[next] });
       this.form.controls['displayTimeout'].markAsDirty();
     });
 
@@ -96,22 +79,9 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
         return;
       }
 
-      this.form.patchValue({ statsFrequency: STATS_FREQUENCY_STEPS[next] });
+      this.form.patchValue({ statsFrequency: this.statsSteps[next] });
       this.form.controls['statsFrequency'].markAsDirty();
     });
-  }
-
-  private saveOverclockSetting(enabled: number) {
-    const deviceUri = this.uri || '';
-    this.systemService.updateSystem(deviceUri, { overclockEnabled: enabled })
-      .subscribe({
-        next: () => {
-          console.log(`Overclock setting saved: ${enabled === 1 ? 'enabled' : 'disabled'}`);
-        },
-        error: (err) => {
-          console.error(`Failed to save overclock setting: ${err.message}`);
-        }
-      });
   }
 
   ngOnInit(): void {
@@ -120,12 +90,18 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     // When URI changes, reload the device settings
-    if (changes['uri'] && changes['uri'].currentValue && !changes['uri'].firstChange) {
+    if (changes['uri'] && !changes['uri'].firstChange) {
       this.loadDeviceSettings();
     }
   }
 
   private loadDeviceSettings(): void {
+    this.reload$.next();
+    this.displaySteps = [...DISPLAY_TIMEOUT_STEPS];
+    this.statsSteps = [...STATS_FREQUENCY_STEPS];
+    this.formSubject.next(null);
+    this.savedChanges = false;
+    this.settingsUnlocked = false;
     const deviceUri = this.uri || '';
 
 
@@ -136,7 +112,7 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
     })
     .pipe(
       this.loadingService.lockUIUntilComplete(),
-      takeUntil(this.destroy$)
+      takeUntil(this.reload$), takeUntil(this.destroy$)
     )
     .subscribe(({ info, asic }) => {
       // Store the frequency and voltage options from the API
@@ -145,14 +121,12 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
       this.defaultVoltage = asic.defaultVoltage;
       this.voltageOptions = asic.voltageOptions;
 
-      // Check if overclock is enabled in NVS
-      if (info.overclockEnabled === 1) {
-        this.settingsUnlocked = true;
-        console.log(
-          '🎉 Overclock mode is enabled from NVS settings!\n' +
-          '⚡ Custom frequency and voltage values are available.'
-        );
-      }
+      this.settingsUnlocked = info.overclockEnabled === 1 || (!deviceUri && this.route.snapshot.queryParamMap.has('oc'));
+      this.thermalPolicy = info.asicFanFull && info.asicShutdown
+        ? `Full fan at ${info.asicFanFull} °C, shutdown at ${info.asicShutdown} °C. These limits also apply in manual mode.`
+        : '';
+      this.minMv = asic.minCoreVoltage ?? 700;
+      this.maxMv = asic.maxCoreVoltage ?? 1500;
 
         this.form = this.fb.group({
           display: [info.display, [Validators.required]],
@@ -163,10 +137,10 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
             Validators.min(-1),
             Validators.max(this.displayTimeoutMaxValue)
           ]],
-          coreVoltage: [info.coreVoltage, [Validators.required]],
-          frequency: [info.frequency, [Validators.required]],
+          coreVoltage: [info.coreVoltage, [Validators.required, Validators.min(this.minMv), Validators.max(this.maxMv), Validators.pattern(/^\d+$/)]],
+          frequency: [info.frequency, [Validators.required, Validators.min(100), Validators.max(800)]],
           autofanspeed: [info.autofanspeed == 1, [Validators.required]],
-          minfanspeed: [info.minFanSpeed, [Validators.required]],
+          minFanSpeed: [info.minFanSpeed, [Validators.required]],
           manualFanSpeed: [info.manualFanSpeed, [Validators.required]],
           temptarget: [info.temptarget, [Validators.required]],
           overheat_mode: [info.overheat_mode, [Validators.required]],
@@ -181,7 +155,7 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
 
       this.form.controls['autofanspeed'].valueChanges.pipe(
         startWith(this.form.controls['autofanspeed'].value),
-        takeUntil(this.destroy$)
+        takeUntil(this.reload$), takeUntil(this.destroy$)
       ).subscribe(autofanspeed => {
         if (autofanspeed) {
           this.form.controls['manualFanSpeed'].disable();
@@ -193,24 +167,24 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
       });
 
       // Add custom value to predefined steps
-      if (DISPLAY_TIMEOUT_STEPS.filter(x => x === info.displayTimeout).length === 0) {
-        DISPLAY_TIMEOUT_STEPS.push(info.displayTimeout);
-        DISPLAY_TIMEOUT_STEPS.sort((a, b) => a - b);
-        DISPLAY_TIMEOUT_STEPS.push(DISPLAY_TIMEOUT_STEPS.shift() as number);
+      if (this.displaySteps.filter(x => x === info.displayTimeout).length === 0) {
+        this.displaySteps.push(info.displayTimeout);
+        this.displaySteps.sort((a, b) => a - b);
+        this.displaySteps.push(this.displaySteps.shift() as number);
       }
 
       this.displayTimeoutControl.setValue(
-        DISPLAY_TIMEOUT_STEPS.findIndex(x => x === info.displayTimeout)
+        this.displaySteps.findIndex(x => x === info.displayTimeout)
       );
 
       // Add custom value to predefined steps
-      if (STATS_FREQUENCY_STEPS.filter(x => x === info.statsFrequency).length === 0) {
-        STATS_FREQUENCY_STEPS.push(info.statsFrequency);
-        STATS_FREQUENCY_STEPS.sort((a, b) => a - b);
+      if (this.statsSteps.filter(x => x === info.statsFrequency).length === 0) {
+        this.statsSteps.push(info.statsFrequency);
+        this.statsSteps.sort((a, b) => a - b);
       }
 
       this.statsFrequencyControl.setValue(
-        STATS_FREQUENCY_STEPS.findIndex(x => x === info.statsFrequency)
+        this.statsSteps.findIndex(x => x === info.statsFrequency)
       );
     });
   }
@@ -221,15 +195,19 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   public updateSystem() {
+    if (!this.form || this.form.invalid) return;
     const form = this.form.getRawValue();
-
-    if (form.stratumPassword === '*****') {
-      delete form.stratumPassword;
+    delete form.overheat_mode;
+    // A thermal recovery may have reduced these values since the form was loaded.
+    if (!this.form.controls['frequency'].dirty) delete form.frequency;
+    if (!this.form.controls['coreVoltage'].dirty) delete form.coreVoltage;
+    if (this.settingsUnlocked && (form.frequency != null || form.coreVoltage != null)) {
+      form.overclockEnabled = 1;
     }
 
     const deviceUri = this.uri || '';
     this.systemService.updateSystem(deviceUri, form)
-      .pipe(this.loadingService.lockUIUntilComplete())
+      .pipe(this.loadingService.lockUIUntilComplete(), takeUntil(this.reload$), takeUntil(this.destroy$))
       .subscribe({
         next: () => {
           const successMessage = this.uri ? `Saved settings for ${this.uri}` : 'Saved settings';
@@ -237,6 +215,7 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
             this.toastr.warning('You must restart this device after saving for changes to take effect.');
           }
           this.toastr.success(successMessage);
+          this.form.markAsPristine();
           this.savedChanges = true;
         },
         error: (err: HttpErrorResponse) => {
@@ -248,27 +227,41 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   disableOverheatMode() {
-    this.form.patchValue({ overheat_mode: 0 });
-    this.updateSystem();
+    this.systemService.updateSystem(this.uri, { overheat_mode: 0 })
+      .pipe(this.loadingService.lockUIUntilComplete(), takeUntil(this.reload$), takeUntil(this.destroy$))
+      .subscribe({
+        next: () => this.form.patchValue({ overheat_mode: 0 }),
+        error: () => this.toastr.error('Could not clear overheat mode. Check cooling.')
+      });
   }
 
   toggleOverclockMode(enable: boolean) {
-    this.settingsUnlocked = enable;
-    this.saveOverclockSetting(enable ? 1 : 0);
-
     if (enable) {
-      console.log(
-        '🎉 Overclock mode enabled!\n' +
-        '⚡ Custom frequency and voltage values are now available.'
-      );
-    } else {
-      console.log('🔒 Overclock mode disabled. Using safe preset values only.');
+      this.settingsUnlocked = true;
+      return;
     }
+    const defaults = { frequency: this.defaultFrequency, coreVoltage: this.defaultVoltage };
+    this.systemService.updateSystem(this.uri, { overclockEnabled: 0, ...defaults })
+      .pipe(this.loadingService.lockUIUntilComplete(), takeUntil(this.reload$), takeUntil(this.destroy$))
+      .subscribe({
+        next: () => {
+          this.form.patchValue(defaults);
+          this.form.controls['frequency'].markAsPristine();
+          this.form.controls['coreVoltage'].markAsPristine();
+          this.settingsUnlocked = false;
+          if (!this.uri && this.route.snapshot.queryParamMap.has('oc')) {
+            void this.router.navigate([], { relativeTo: this.route, queryParams: { oc: null },
+              queryParamsHandling: 'merge', replaceUrl: true });
+          }
+          this.toastr.success('Default frequency and voltage restored.');
+        },
+        error: () => this.toastr.error('Could not restore default frequency and voltage.')
+      });
   }
 
   public restart() {
     this.systemService.restart(this.uri)
-      .pipe(this.loadingService.lockUIUntilComplete())
+      .pipe(this.loadingService.lockUIUntilComplete(), takeUntil(this.reload$), takeUntil(this.destroy$))
       .subscribe({
         next: () => {
           const successMessage = this.uri ? `Device at ${this.uri} restarted` : 'Device restarted';
@@ -290,19 +283,19 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   get displayTimeoutMaxSteps(): number {
-    return DISPLAY_TIMEOUT_STEPS.length - 1;
+    return this.displaySteps.length - 1;
   }
 
   get displayTimeoutMaxValue(): number {
-    return DISPLAY_TIMEOUT_STEPS[this.displayTimeoutMaxSteps - 1];
+    return this.displaySteps[this.displayTimeoutMaxSteps - 1];
   }
 
   get statsFrequencyMaxSteps(): number {
-    return STATS_FREQUENCY_STEPS.length - 1;
+    return this.statsSteps.length - 1;
   }
 
   get statsFrequencyMaxValue(): number {
-    return STATS_FREQUENCY_STEPS[this.statsFrequencyMaxSteps];
+    return this.statsSteps[this.statsFrequencyMaxSteps];
   }
 
   buildDropdown(formField: string, apiOptions: number[], defaultValue: number): Dropdown {
@@ -341,6 +334,7 @@ export class EditComponent implements OnInit, OnDestroy, OnChanges {
       'frequency',
       'autofanspeed',
       'manualFanSpeed',
+      'minFanSpeed',
       'temptarget',
       'overheat_mode',
       'statsFrequency'

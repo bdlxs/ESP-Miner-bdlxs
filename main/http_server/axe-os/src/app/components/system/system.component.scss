@@ -1,0 +1,48 @@
+.system-facts, .incident-list {
+    margin: 0;
+}
+
+.system-facts > div {
+    display: grid;
+    grid-template-columns: minmax(8rem, .7fr) minmax(0, 1.5fr);
+    gap: .5rem 1rem;
+    padding: .55rem 0;
+    border-top: 1px solid var(--surface-border);
+
+    dt { color: var(--text-color-secondary); }
+
+    dd {
+        margin: 0;
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.incident-list {
+    list-style: none;
+    padding: 0;
+
+    > li {
+        padding: .7rem 0;
+        border-top: 1px solid var(--surface-border);
+        overflow-wrap: anywhere;
+    }
+}
+
+.incident-title {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .4rem 1rem;
+}
+
+details {
+    margin-top: .4rem;
+
+    summary {
+        cursor: pointer;
+        color: var(--text-color-secondary);
+    }
+}

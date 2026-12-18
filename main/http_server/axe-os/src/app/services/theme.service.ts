@@ -18,32 +18,32 @@ export class ThemeService {
   private readonly mockSettings: ThemeSettings = {
     colorScheme: 'dark',
     accentColors: {
-      '--primary-color': '#F80421',
-      '--primary-color-text': '#ffffff',
-      '--highlight-bg': '#F80421',
-      '--highlight-text-color': '#ffffff',
-      '--focus-ring': '0 0 0 0.2rem rgba(255,64,50,0.2)',
+      '--primary-color': '#FFAC46',
+      '--primary-color-text': '#16100B',
+      '--highlight-bg': '#FFAC46',
+      '--highlight-text-color': '#16100B',
+      '--focus-ring': '0 0 0 0.2rem rgba(255,172,70,0.2)',
       // PrimeNG Slider
       '--slider-bg': '#dee2e6',
-      '--slider-range-bg': '#F80421',
-      '--slider-handle-bg': '#F80421',
+      '--slider-range-bg': '#FFAC46',
+      '--slider-handle-bg': '#FFAC46',
       // Progress Bar
       '--progressbar-bg': '#dee2e6',
-      '--progressbar-value-bg': '#F80421',
+      '--progressbar-value-bg': '#FFAC46',
       // PrimeNG Checkbox
-      '--checkbox-border': '#F80421',
-      '--checkbox-bg': '#F80421',
-      '--checkbox-hover-bg': '#e63c2e',
+      '--checkbox-border': '#FFAC46',
+      '--checkbox-bg': '#FFAC46',
+      '--checkbox-hover-bg': '#FFC177',
       // PrimeNG Button
-      '--button-bg': '#F80421',
-      '--button-hover-bg': '#e63c2e',
-      '--button-focus-shadow': '0 0 0 2px #ffffff, 0 0 0 4px #F80421',
+      '--button-bg': '#FFAC46',
+      '--button-hover-bg': '#FFC177',
+      '--button-focus-shadow': '0 0 0 2px #ffffff, 0 0 0 4px #FFAC46',
       // Toggle button
-      '--togglebutton-bg': '#F80421',
-      '--togglebutton-border': '1px solid #F80421',
-      '--togglebutton-hover-bg': '#e63c2e',
-      '--togglebutton-hover-border': '1px solid #e63c2e',
-      '--togglebutton-text-color': '#ffffff'
+      '--togglebutton-bg': '#FFAC46',
+      '--togglebutton-border': '1px solid #FFAC46',
+      '--togglebutton-hover-bg': '#FFC177',
+      '--togglebutton-hover-border': '1px solid #FFC177',
+      '--togglebutton-text-color': '#16100B'
     }
   };
 

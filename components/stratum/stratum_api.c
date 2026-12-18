@@ -59,12 +59,16 @@ static char * json_rpc_buffer = NULL;
 static size_t json_rpc_buffer_size = 0;
 static size_t json_rpc_used = 0;
 
-typedef struct {
-    int64_t timestamp_us;
-    int request_id; // Zero means there is no outstanding share in this slot.
-} RequestTiming;
-
-static RequestTiming request_timings[MAX_REQUEST_IDS];
+// Cold telemetry, accessed by tasks only. Separate arrays avoid 4 bytes of
+// alignment padding per slot while retaining 64-bit timing and all 1024 IDs.
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define TIMING_STORAGE EXT_RAM_BSS_ATTR
+#else
+#define TIMING_STORAGE
+#endif
+static TIMING_STORAGE int64_t request_times_us[MAX_REQUEST_IDS];
+static TIMING_STORAGE int request_ids[MAX_REQUEST_IDS]; // zero marks an unused slot
 static pthread_mutex_t request_timing_lock = PTHREAD_MUTEX_INITIALIZER;
 
 float STRATUM_V1_get_response_time_ms(int request_id, int64_t receive_time_us)
@@ -72,11 +76,11 @@ float STRATUM_V1_get_response_time_ms(int request_id, int64_t receive_time_us)
     if (request_id < STRATUM_FIRST_SHARE_ID) return -1.0f;
 
     pthread_mutex_lock(&request_timing_lock);
-    RequestTiming *timing = &request_timings[request_id % MAX_REQUEST_IDS];
+    const size_t slot = request_id % MAX_REQUEST_IDS;
     float elapsed = -1.0f;
-    if (timing->request_id == request_id) {
-        elapsed = (receive_time_us - timing->timestamp_us) / 1000.0f;
-        timing->request_id = 0;
+    if (request_ids[slot] == request_id) {
+        elapsed = (receive_time_us - request_times_us[slot]) / 1000.0f;
+        request_ids[slot] = 0;
     }
     pthread_mutex_unlock(&request_timing_lock);
     return elapsed;
@@ -127,7 +131,7 @@ void STRATUM_V1_initialize_buffer()
     json_rpc_used = 0;
 
     pthread_mutex_lock(&request_timing_lock);
-    memset(request_timings, 0, sizeof(request_timings));
+    memset(request_ids, 0, sizeof(request_ids));
     pthread_mutex_unlock(&request_timing_lock);
 }
 
@@ -252,7 +256,7 @@ static mining_notify *parse_mining_notify(const cJSON *params)
 
     if (!job_id || !is_hex(prev_hash, 64, 64) || !coinbase_1 || !coinbase_2 ||
         !hex_u32_at(params, 5, &work->version) || !hex_u32_at(params, 6, &work->target) ||
-        !hex_u32_at(params, 7, &work->ntime) || !cJSON_IsArray(merkle_branch)) {
+        !isfinite(networkDifficulty(work->target)) || !hex_u32_at(params, 7, &work->ntime) || !cJSON_IsArray(merkle_branch)) {
         ESP_LOGE(TAG, "Invalid field in mining.notify");
         goto fail;
     }
@@ -456,7 +460,9 @@ static void stamp_tx(int request_id)
 {
     if (request_id < STRATUM_FIRST_SHARE_ID) return;
     pthread_mutex_lock(&request_timing_lock);
-    request_timings[request_id % MAX_REQUEST_IDS] = (RequestTiming){esp_timer_get_time(), request_id};
+    const size_t slot = request_id % MAX_REQUEST_IDS;
+    request_times_us[slot] = esp_timer_get_time();
+    request_ids[slot] = request_id;
     pthread_mutex_unlock(&request_timing_lock);
 }
 

@@ -19,7 +19,8 @@ export class LogsComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   private websocketSubscription?: Subscription;
 
-  public stopScroll: boolean = false;
+  public stopScroll = false;
+  private scrollPending = false;
 
   public isExpanded: boolean = false;
 
@@ -76,6 +77,7 @@ export class LogsComponent implements OnInit, OnDestroy, AfterViewChecked {
           const currentFilter = this.form?.get('filter')?.value;
 
           if (!currentFilter || val.includes(currentFilter)) {
+            this.scrollPending = true;
             this.logs.push({ className: `max-w-full text-monospace ${className}`, text: val });
           }
 
@@ -94,12 +96,9 @@ export class LogsComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   ngAfterViewChecked(): void {
-    if(this.stopScroll == true){
-      return;
-    }
-    if (this.scrollContainer?.nativeElement != null) {
-      this.scrollContainer.nativeElement.scrollTo({ left: 0, top: this.scrollContainer.nativeElement.scrollHeight, behavior: 'smooth' });
-    }
+    if (!this.scrollPending || this.stopScroll || !this.scrollContainer) return;
+    this.scrollPending = false;
+    const container = this.scrollContainer.nativeElement;
+    container.scrollTop = container.scrollHeight;
   }
-
 }

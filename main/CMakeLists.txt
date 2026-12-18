@@ -19,6 +19,7 @@ SRCS
     "./bap/bap_subscription.c"
     "device_config.c"
     "./http_server/http_server.c"
+    "./http_server/statistics_json.c"
     "./http_server/websocket.c"
     "./http_server/theme_api.c"
     "./http_server/axe-os/api/system/asic_settings.c"
@@ -112,7 +113,7 @@ else()
     )
 
     # Collect all frontend source files to track dependencies
-    file(GLOB_RECURSE WEB_UI_SOURCES
+    file(GLOB_RECURSE WEB_UI_SOURCES CONFIGURE_DEPENDS
         "${WEB_SRC_DIR}/src/*.*"
     )
 

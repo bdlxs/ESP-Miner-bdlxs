@@ -1,21 +1,36 @@
-.theme-color{
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+.theme-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
 }
 
-.color-dot {
-  position: relative;
+.theme-color {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 2.6rem;
+    padding: .35rem .6rem;
+    border: 1px solid var(--surface-border);
+    border-radius: .35rem;
+    color: var(--text-color);
+    background: transparent;
+    cursor: pointer;
 
-  .selected-icon {
-    color: white;
-    font-size: 1rem;
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-  }
+    &:hover, &[aria-pressed="true"] {
+        background: var(--surface-hover);
+    }
+
+    &[aria-pressed="true"] {
+        border-color: var(--text-color-secondary);
+    }
+}
+
+.theme-swatch {
+    display: inline-grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 50%;
+    color: #111;
 }

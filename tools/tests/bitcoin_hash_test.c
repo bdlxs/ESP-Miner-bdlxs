@@ -56,6 +56,11 @@ int main(void)
         uint8_t ours[32], theirs[32];
         sha256_digest(start, length, ours);
         assert(mbedtls_sha256(start, length, theirs, 0) == 0 && !memcmp(ours, theirs, 32));
+        uint32_t state[8];
+        size_t prefix = (length / 64) * 64;
+        sha256_prefix(start, length, state);
+        sha256_finish(state, start + prefix, length - prefix, prefix, ours);
+        assert(!memcmp(ours, theirs, 32));
         ripemd160_digest(start, length, ours);
         assert(mbedtls_ripemd160(start, length, theirs) == 0 && !memcmp(ours, theirs, 20));
     }

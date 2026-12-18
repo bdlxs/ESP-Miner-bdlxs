@@ -2,18 +2,43 @@
 .card {
     background: var(--surface-card);
     border: 1px solid var(--surface-border);
-    padding: 1.5rem;
+    padding: clamp(1rem, 1.55vw, 1.5rem);
     margin-bottom: 1rem;
-    box-shadow: var(--card-shadow);
-    border-radius: $borderRadius;
-
-    @media (min-width: 768px) {
-        padding: 2rem;
-    }
+    border-radius: var(--border-radius);
 
     &:last-child {
         margin-bottom: 0;
     }
+}
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem 1.5rem;
+    margin-bottom: 1.25rem;
+
+    h1 {
+        margin: 0;
+    }
+}
+
+.page-narrow {
+    max-width: 62rem;
+}
+
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .65rem;
+    margin-top: 1rem;
+}
+
+.form-hint {
+    color: var(--text-color-secondary);
+    font-size: .875rem;
 }
 
 .field-checkbox > label {

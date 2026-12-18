@@ -235,3 +235,52 @@ mod tests {
         assert!(parse(&[0; 64], usize::MAX, 1, true, |_, _| {}).is_none());
     }
 }
+
+#[cfg(feature = "fixed-jobs")]
+fn nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Decode a work-template field in a single pass. Discard output on failure.
+///
+/// # Safety
+/// For nonempty input, src must provide len readable bytes and dst must
+/// provide len/2 writable bytes in a separate allocation.
+#[cfg(feature = "fixed-jobs")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn work_decode_hex(src: *const u8, len: usize, dst: *mut u8) -> bool {
+    if len == 0 {
+        return true;
+    }
+    if src.is_null() || dst.is_null() || !len.is_multiple_of(2) || len > isize::MAX as usize {
+        return false;
+    }
+    // SAFETY: input and output extents are guaranteed by the caller.
+    let bytes = unsafe { core::slice::from_raw_parts(src, len) };
+    for (i, pair) in bytes.as_chunks::<2>().0.iter().enumerate() {
+        let (Some(hi), Some(lo)) = (nibble(pair[0]), nibble(pair[1])) else {
+            return false;
+        };
+        // SAFETY: i is strictly less than len/2.
+        unsafe { dst.add(i).write((hi << 4) | lo) };
+    }
+    true
+}
+
+#[cfg(all(test, feature = "fixed-jobs"))]
+#[test]
+fn work_hex_fields() {
+    let mut out = [0; 2];
+    let mut decode =
+        |src: &[u8]| unsafe { work_decode_hex(src.as_ptr(), src.len(), out.as_mut_ptr()) };
+    assert!(decode(b""));
+    assert!(!decode(b"1"));
+    assert!(!decode(b"0g"));
+    assert!(decode(b"Ff0a"));
+    assert_eq!(out, [255, 10]);
+}

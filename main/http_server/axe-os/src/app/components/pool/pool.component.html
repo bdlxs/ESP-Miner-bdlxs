@@ -1,35 +1,57 @@
-<form [formGroup]="form" *ngIf="form">
-    <div class="card pool-layout">
-        <div *ngIf="isAnyPoolUsingDefaultAddress()" class="p-message p-message-warn mb-4 p-3 border-round flex align-items-center gap-2" style="background-color: var(--yellow-100); border: 1px solid var(--yellow-500); color: var(--yellow-900);">
-            <i class="pi pi-exclamation-triangle text-xl" style="color: var(--yellow-700);"></i>
-            <div>
-                <strong>Warning:</strong> You are using the default factory Bitcoin address. Please change the <strong>User</strong> field to your own Bitcoin address to receive mining rewards.
-            </div>
-        </div>
-        <ng-container *ngFor="let pool of pools">
-            <h2 *ngIf="pool === 'stratum'">Pool Configuration</h2>
-            <h2 *ngIf="pool === 'fallbackStratum'" class="mt-5">Fallback Pool Configuration</h2>
+<header class="page-header">
+    <h1>Pool</h1>
+    <div class="pool-switch" role="group" aria-label="Pool configuration" *ngIf="form">
+        <button *ngFor="let pool of pools" type="button" [attr.aria-pressed]="activePool === pool"
+            [attr.aria-controls]="pool + 'Panel'" (click)="activePool = pool">
+            {{ pool === 'stratum' ? 'Primary' : 'Fallback' }}
+        </button>
+    </div>
+</header>
 
-            <div class="card pool-config">
+<div class="pool-workspace" *ngIf="form">
+    <form class="card pool-connection mb-0" [formGroup]="form">
+        <ng-container *ngFor="let pool of pools">
+            <section [id]="pool + 'Panel'" [hidden]="activePool !== pool" [attr.aria-labelledby]="pool + 'Heading'">
+                <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="m-0" [id]="pool + 'Heading'">{{ pool === 'stratum' ? 'Primary connection' : 'Fallback connection' }}</h2>
+                    <select #preset class="p-inputtext max-w-full" [id]="pool + 'Preset'" aria-label="Pool preset"
+                        (change)="usePreset(pool, preset)">
+                        <option value="">Choose preset</option>
+                        <optgroup label="BCMonster · PPLNS">
+                            <option *ngFor="let coin of bcmonsterCoins" [value]="coin.poolPort">{{ coin.label }}</option>
+                        </optgroup>
+                        <optgroup label="BCMonster · Solo">
+                            <option *ngFor="let coin of bcmonsterCoins" [value]="coin.soloPort">{{ coin.label }}</option>
+                        </optgroup>
+                        <optgroup label="zpool">
+                            <option value="zpool">SHA-256 (Europe, TLS)</option>
+                        </optgroup>
+                    </select>
+                </div>
+
+                <p *ngIf="isUsingDefaultAddress(pool)" class="pool-warning" role="status">
+                    Replace the factory Bitcoin address in User to receive payouts.
+                </p>
+
                 <div class="pool-fields">
-                    <div class="pool-field">
-                        <div class="pool-host-heading">
-                            <label [htmlFor]="pool + 'URL'">Stratum Host</label>
-                            <button pButton type="button" class="pool-secondary-action" (click)="useZpoolPreset(pool)">
-                                Use zpool SHA-256 (Europe)
-                            </button>
-                        </div>
-                        <input pInputText type="text" [id]="pool + 'URL'" [formControlName]="pool + 'URL'" (change)="onUrlChange(pool)" />
+                    <div class="pool-field pool-host">
+                        <label [htmlFor]="pool + 'URL'">Stratum host</label>
+                        <input pInputText type="text" [id]="pool + 'URL'" [formControlName]="pool + 'URL'"
+                            autocomplete="off" spellcheck="false" (change)="onUrlChange(pool)" />
                     </div>
                     <div class="pool-field">
-                        <label [htmlFor]="pool + 'Port'">Stratum Port</label>
+                        <label [htmlFor]="pool + 'Port'">Port</label>
                         <input pInputText [id]="pool + 'Port'" [formControlName]="pool + 'Port'" type="number" />
                     </div>
-                    <div class="pool-field">
+                    <div class="pool-field pool-wide">
                         <label [htmlFor]="pool + 'User'">User</label>
-                        <input pInputText [id]="pool + 'User'" [formControlName]="pool + 'User'" sensitive-data type="text" />
+                        <input pInputText [id]="pool + 'User'" [formControlName]="pool + 'User'" sensitive-data type="text"
+                            autocomplete="off" spellcheck="false" />
+                        <small class="form-hint" *ngIf="form.get(pool + 'User')?.hasError('required')">
+                            Enter a payout address with an optional <code>.worker</code> suffix.
+                        </small>
                     </div>
-                    <div class="pool-field">
+                    <div class="pool-field pool-password" [class.pool-wide]="isZpool(pool)">
                         <label [htmlFor]="pool + 'Password'">Password</label>
                         <div class="password-field">
                             <input pInputText [id]="pool + 'Password'" [formControlName]="pool + 'Password'"
@@ -37,192 +59,126 @@
                             <button type="button" class="password-toggle"
                                 [disabled]="!form.get(pool + 'Password')?.dirty"
                                 [attr.aria-label]="showPassword[pool] ? 'Hide password' : 'Show password'"
-                                [attr.aria-controls]="pool + 'Password'"
-                                (click)="showPassword[pool] = !showPassword[pool]">
+                                [attr.aria-controls]="pool + 'Password'" (click)="showPassword[pool] = !showPassword[pool]">
                                 <i class="pi" [ngClass]="showPassword[pool] ? 'pi-eye-slash' : 'pi-eye'" aria-hidden="true"></i>
                             </button>
                         </div>
+                        <small class="form-hint" *ngIf="isZpool(pool)">Set the payout currency with <code>c=BTC</code> or <code>c=DGB</code>.</small>
                     </div>
-                    <div class="pool-field" *ngIf="!isZpool(pool); else zpoolHelp">
+                    <div *ngIf="!isZpool(pool)" class="pool-field pool-coin">
                         <label [htmlFor]="pool + 'Coin'">Coin</label>
                         <select class="p-inputtext" [id]="pool + 'Coin'" [formControlName]="pool + 'Coin'">
                             <option *ngFor="let coin of coinOptions" [ngValue]="coin.value">{{ coin.label }}</option>
                         </select>
-                        <small>Auto recognizes the payout address. Choose the coin when using an account name.</small>
-                        <small *ngIf="form.get(pool + 'Coin')?.value === 3">Use a DigiByte SHA-256d pool port.</small>
                     </div>
-                    <ng-template #zpoolHelp>
-                        <small class="pool-zpool-help">
-                            Enter your payout address in User and set the matching currency in Password
-                            (for example, <code>c=BTC</code> or <code>c=DGB</code>). zpool chooses the SHA-256 chain.
-                        </small>
-                    </ng-template>
                 </div>
 
-                <div class="pool-profiles">
-                    <label class="pool-profiles-label" [htmlFor]="pool + 'Profile'">Saved profiles</label>
-                    <div class="pool-profile-controls">
-                        <div class="pool-profile-row">
-                            <select #profileSelect class="p-inputtext" [id]="pool + 'Profile'"
-                                [value]="selectedProfiles[pool]" (change)="selectedProfiles[pool] = profileSelect.value">
-                                <option value="">Choose a profile</option>
-                                <option *ngFor="let profile of profiles" [value]="profile.name">{{ profile.name }}</option>
+                <details class="pool-drawer">
+                    <summary>Saved profiles</summary>
+                    <div class="pool-profile-row">
+                        <select #profileSelect class="p-inputtext" [id]="pool + 'Profile'" aria-label="Saved profile"
+                            [value]="selectedProfiles[pool]" (change)="selectedProfiles[pool] = profileSelect.value">
+                            <option value="">Choose profile</option>
+                            <option *ngFor="let profile of profiles" [value]="profile.name">{{ profile.name }}</option>
+                        </select>
+                        <button pButton type="button" class="p-button-secondary" [disabled]="!selectedProfiles[pool]"
+                            (click)="loadProfile(pool, selectedProfiles[pool])">Load</button>
+                        <button pButton type="button" class="p-button-secondary" [disabled]="!selectedProfiles[pool]"
+                            (click)="deleteProfile(selectedProfiles[pool])">Delete</button>
+                    </div>
+                    <div class="pool-profile-row">
+                        <input #profileName pInputText maxlength="32" aria-label="Profile name" placeholder="Profile name"
+                            [value]="profileNames[pool]" (input)="profileNames[pool] = profileName.value" />
+                        <button pButton type="button" class="p-button-secondary" [disabled]="!profileNames[pool].trim()"
+                            (click)="saveProfile(pool)">Save profile</button>
+                    </div>
+                    <small class="form-hint">Stored in this browser. Re-enter the password after loading a profile.</small>
+                </details>
+
+                <details class="pool-drawer">
+                    <summary>Advanced settings</summary>
+                    <div class="pool-advanced">
+                        <div class="pool-field">
+                            <label [htmlFor]="pool + 'SuggestedDifficulty'">Suggested difficulty</label>
+                            <input pInputText [id]="pool + 'SuggestedDifficulty'" [formControlName]="pool + 'SuggestedDifficulty'" type="number" />
+                            <small class="form-hint">0 uses the pool default.</small>
+                        </div>
+
+                        <div class="pool-field">
+                            <label [htmlFor]="pool + 'TLS'">TLS</label>
+                            <select class="p-inputtext" [id]="pool + 'TLS'" [formControlName]="pool + 'TLS'">
+                                <option *ngFor="let option of tlsOptions" [ngValue]="option.value">{{ option.label }}</option>
                             </select>
-                            <div class="pool-profile-actions">
-                                <button pButton type="button" class="pool-secondary-action" [disabled]="!selectedProfiles[pool]"
-                                    (click)="loadProfile(pool, selectedProfiles[pool])">Load</button>
-                                <button pButton type="button" class="pool-secondary-action" [disabled]="!selectedProfiles[pool]"
-                                    (click)="deleteProfile(selectedProfiles[pool])">Delete</button>
-                            </div>
                         </div>
-                        <div class="pool-profile-row">
-                            <input #profileName pInputText maxlength="32" aria-label="Profile name" placeholder="Profile name"
-                                [value]="profileNames[pool]" (input)="profileNames[pool] = profileName.value" />
-                            <div class="pool-profile-actions">
-                                <button pButton type="button" class="pool-secondary-action" [disabled]="!profileNames[pool].trim()"
-                                    (click)="saveProfile(pool)">Save as profile</button>
-                            </div>
+
+                        <div *ngIf="form.get(pool + 'TLS')?.value === 2" class="pool-field pool-wide">
+                            <label [htmlFor]="pool + 'Cert'">CA certificate</label>
+                            <textarea pTextarea [id]="pool + 'Cert'" [formControlName]="pool + 'Cert'" rows="4"
+                                class="text-monospace" placeholder="PEM certificate"></textarea>
+                            <input type="file" aria-label="Upload CA certificate" (change)="onCertFileSelected($event, pool + 'Cert')"
+                                accept=".pem,.crt,.cer" />
+                            <small *ngIf="form.get(pool + 'Cert')?.errors?.['invalidCertificate']" class="text-red-500">
+                                Enter a valid PEM certificate.
+                            </small>
+                        </div>
+
+                        <div class="flex align-items-center gap-2">
+                            <p-checkbox [inputId]="pool + 'ExtranonceSubscribe'" [formControlName]="pool + 'ExtranonceSubscribe'" [binary]="true"></p-checkbox>
+                            <label [htmlFor]="pool + 'ExtranonceSubscribe'">Subscribe to extranonce updates</label>
+                        </div>
+
+                        <div class="flex align-items-center gap-2">
+                            <p-checkbox [inputId]="pool + 'DecodeCoinbase'" [formControlName]="pool + 'DecodeCoinbase'" [binary]="true"></p-checkbox>
+                            <label [htmlFor]="pool + 'DecodeCoinbase'">Decode coinbase outputs</label>
                         </div>
                     </div>
-                    <small>Profiles are stored in this browser. After loading one, enter its password, save and restart.</small>
-                </div>
-
-                <fieldset class="m-0 p-0 mt-4 border-200 border-bottom-none border-left-none border-right-none">
-                    <legend class="p-0 pr-3">
-                        <label class="cursor-pointer">
-                            <input type="checkbox" hidden (click)="showAdvancedOptions[pool] = !showAdvancedOptions[pool]">
-                            <i class="pi pi-angle-{{showAdvancedOptions[pool] ? 'down' : 'right'}} text-sm -ml-1 mr-1"></i>
-                            {{showAdvancedOptions[pool] ? 'Hide' : 'Show'}} Advanced Options
-                        </label>
-                    </legend>
-
-                    <ng-container *ngIf="showAdvancedOptions[pool]">
-                        <div class="field grid p-fluid mt-4">
-                            <label [htmlFor]="pool + 'SuggestedDifficulty'" class="col-12 md:col-2 md:mb-0">
-                                <tooltip-text-icon
-                                    text="Suggested Difficulty"
-                                    tooltip="Used to indicate a preference for share difficulty to the pool. Servers are not required to honour this request, even if they support the stratum method. (0 to disable)"
-                                />
-                            </label>
-                            <div class="col-12 md:col-10">
-                                <input pInputText [id]="pool + 'SuggestedDifficulty'" [formControlName]="pool + 'SuggestedDifficulty'" type="number" />
-                            </div>
-                        </div>
-
-                        <div class="field-checkbox grid">
-                            <div class="col-1 md:col-10 md:flex-order-2">
-                                <p-checkbox [name]="pool + 'ExtranonceSubscribe'" [inputId]="pool + 'ExtranonceSubscribe'" [formControlName]="pool + 'ExtranonceSubscribe'"
-                                    [binary]="true"></p-checkbox>
-                            </div>
-                            <label [htmlFor]="pool + 'ExtranonceSubscribe'" class="col-11 m-0 pb-0 pl-3 md:col-2 md:flex-order-1 md:pl-2">
-                                <tooltip-text-icon
-                                    text="Enable Extranonce Subscribe"
-                                    tooltip="Indicates to the server that the client supports the mining.set_extranonce method. Required by some pools, check the pool documentation."
-                                />
-                            </label>
-                        </div>
-
-                        <div class="field-checkbox grid">
-                            <div class="col-1 md:col-10 md:flex-order-2">
-                                <p-checkbox [name]="pool + 'DecodeCoinbase'" [inputId]="pool + 'DecodeCoinbase'" [formControlName]="pool + 'DecodeCoinbase'"
-                                    [binary]="true"></p-checkbox>
-                            </div>
-                            <label [htmlFor]="pool + 'DecodeCoinbase'" class="col-11 m-0 pb-0 pl-3 md:col-2 md:flex-order-1 md:pl-2">
-                                <tooltip-text-icon
-                                    text="Decode Coinbase Tx"
-                                    tooltip="Decode coinbase payout addresses for Bitcoin, Peercoin and DigiByte SHA-256d."
-                                />
-                            </label>
-                        </div>
-
-                        <div class="field grid p-fluid">
-                            <label [htmlFor]="pool + 'TLS'" class="col-12 mb-2 md:col-2 md:mb-0">Connection Security</label>
-                            <div class="col-12 md:col-10">
-                                <div class="flex flex-wrap gap-3">
-                                    <div *ngFor="let option of tlsOptions; trackBy: trackByFn" class="field-radiobutton mb-0">
-                                        <p-radiobutton
-                                            [name]="pool + 'TLS'"
-                                            [value]="option.value"
-                                            [formControlName]="pool + 'TLS'"
-                                            [inputId]="pool + 'TLS_' + option.value">
-                                        </p-radiobutton>
-                                        <label [for]="pool + 'TLS_' + option.value" class="ml-2 cursor-pointer">
-                                            {{ option.label }}
-                                        </label>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div *ngIf="form.get(pool + 'TLS')?.value === 2" class="field grid p-fluid mb-0">
-                            <label [htmlFor]="pool + 'Cert'" class="col-12 mb-2 md:col-2 md:mb-0 flex align-self-baseline">Certificate</label>
-                            <div class="col-12 md:col-10">
-                                <div class="p-inputgroup">
-                                    <textarea
-                                        pTextarea
-                                        [id]="pool + 'Cert'"
-                                        [formControlName]="pool + 'Cert'"
-                                        rows="6"
-                                        class="w-full p-2 text-sm text-monospace"
-                                        placeholder="Enter or choose a certificate file (.pem, .crt, .cer)"></textarea>
-                                    <span class="p-inputgroup-addon">
-                                        <button pButton
-                                            type="button"
-                                            icon="pi pi-upload"
-                                            class="p-button-secondary"
-                                            pTooltip="Choose a certificate file"
-                                            tooltipPosition="top"
-                                            (click)="certFileInput.click()"></button>
-                                        <input #certFileInput type="file" (change)="onCertFileSelected($event, pool + 'Cert')"
-                                            class="hidden" accept=".pem,.crt,.cer" />
-                                    </span>
-                                </div>
-                                <small *ngIf="form.get(pool + 'Cert')?.errors?.['invalidCertificate']" class="block text-red-500 mt-1">
-                                    Please enter a valid SSL/TLS certificate
-                                </small>
-                            </div>
-                        </div>
-                    </ng-container>
-                </fieldset>
-            </div>
+                </details>
+            </section>
         </ng-container>
 
-        <div class="flex mt-5 gap-3">
-            <button pButton [disabled]="!form.dirty || form.invalid" (click)="updateSystem()"
+        <div class="form-actions">
+            <button pButton type="button" [disabled]="!form.dirty || form.invalid" (click)="updateSystem()"
                 class="btn btn-primary">Save</button>
-            <button pButton [disabled]="!savedChanges" (click)="restart()">Restart</button>
+            <button pButton type="button" class="p-button-secondary" [disabled]="!savedChanges" (click)="restart()">Restart</button>
+            <small class="form-hint" *ngIf="savedChanges">Restart to apply saved settings.</small>
+            <small class="form-hint" *ngIf="form.dirty && form.invalid">Check the fields in Primary and Fallback.</small>
         </div>
-    </div>
-</form>
+    </form>
 
-
-<div class="card pool-layout" *ngIf="form">
-    <h2>Pool statistics</h2>
-    <p>Share totals, response times and pool switches since the last restart.</p>
-    <ng-container *ngIf="stats$ | async as stats; else noPoolStats">
-        <div class="grid">
-            <div *ngFor="let role of poolRoles" class="col-12 md:col-6">
-                <div class="card">
-                    <h3>{{ role === 'primary' ? 'Primary' : 'Fallback' }}{{ stats.selected === role ? ' · Selected' : '' }}</h3>
-                    <p>{{ stats[role].host ? stats[role].host + ':' + stats[role].port : 'Unconfigured' }}</p>
-                    <dl>
-                        <dt>Accepted shares</dt><dd>{{ stats[role].accepted }}</dd>
-                        <dt>Rejected shares</dt><dd>{{ stats[role].rejected }}</dd>
-                        <dt>Last share response</dt><dd>{{ stats[role].lastMs == null ? '—' : (stats[role].lastMs | number:'1.0-1') + ' ms' }}</dd>
-                        <dt>Average share response</dt><dd>{{ stats[role].averageMs == null ? '—' : (stats[role].averageMs | number:'1.0-1') + ' ms' }}</dd>
-                    </dl>
-                    <ul *ngIf="stats[role].reasons.length">
-                        <li *ngFor="let reason of stats[role].reasons">{{ reason.message }} ({{ reason.count }})</li>
-                    </ul>
+    <aside class="card pool-stats" aria-labelledby="pool-stats-title">
+        <ng-container *ngIf="stats$ | async as stats; else noPoolStats">
+            <ng-container *ngIf="stats[activePoolRole] as counters">
+                <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="m-0" id="pool-stats-title">Shares</h2>
+                    <span class="text-green-400 text-sm font-semibold" *ngIf="stats.selected === activePoolRole">Active pool</span>
                 </div>
+                <p class="text-monospace form-hint">{{ counters.host ? counters.host + ':' + counters.port : 'Unconfigured' }}</p>
+                <dl class="pool-metrics">
+                    <div><dt>Accepted</dt><dd>{{ counters.accepted | number }}</dd></div>
+                    <div><dt>Rejected</dt><dd>{{ counters.rejected | number }}</dd></div>
+                    <div><dt>Last response</dt><dd>{{ counters.lastMs == null ? '—' : (counters.lastMs | number:'1.0-1') + ' ms' }}</dd></div>
+                    <div><dt>Average response</dt><dd>{{ counters.averageMs == null ? '—' : (counters.averageMs | number:'1.0-1') + ' ms' }}</dd></div>
+                </dl>
+                <ul class="list-none p-0 mt-2 mb-0" *ngIf="counters.reasons.length">
+                    <li *ngFor="let reason of counters.reasons" class="mt-1">{{ reason.message }} · {{ reason.count }}</li>
+                </ul>
+            </ng-container>
+
+            <div class="border-top-1 surface-border pt-3">
+                <h3>Pool switches</h3>
+                <p *ngIf="!stats.switches.length" class="form-hint">No switches since restart.</p>
+                <ul class="list-none p-0 mt-2 mb-0" *ngIf="stats.switches.length">
+                    <li *ngFor="let event of stats.switches" class="mt-2">
+                        <strong>{{ event.pool === 'primary' ? 'Primary' : 'Fallback' }}</strong>
+                        <span class="form-hint"> · +{{ event.uptimeSeconds }} s</span>
+                        <div>{{ event.reason }}</div>
+                    </li>
+                </ul>
             </div>
-        </div>
-        <h3>Recent switches</h3>
-        <p *ngIf="!stats.switches.length">No pool switches recorded.</p>
-        <ul *ngIf="stats.switches.length">
-            <li *ngFor="let event of stats.switches">
-                {{ event.pool === 'primary' ? 'Primary' : 'Fallback' }} at +{{ event.uptimeSeconds }} s — {{ event.reason }}
-            </li>
-        </ul>
-    </ng-container>
-    <ng-template #noPoolStats><p>Pool statistics unavailable.</p></ng-template>
+        </ng-container>
+        <ng-template #noPoolStats>
+            <h2 id="pool-stats-title">Shares</h2>
+            <p class="form-hint">Pool statistics unavailable.</p>
+        </ng-template>
+    </aside>
 </div>

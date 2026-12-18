@@ -38,6 +38,7 @@ static esp_err_t ensure_overheat_mode_config();
 
 void SYSTEM_init_system(GlobalState * GLOBAL_STATE)
 {
+    GLOBAL_STATE->SYSTEM_MODULE.version = esp_app_get_description()->version;
     SystemModule * module = &GLOBAL_STATE->SYSTEM_MODULE;
 
     module->screen_page = 0;
@@ -118,49 +119,25 @@ void SYSTEM_init_system(GlobalState * GLOBAL_STATE)
     pthread_mutex_init(&GLOBAL_STATE->valid_jobs_lock, NULL);
 }
 
-void SYSTEM_init_versions(GlobalState * GLOBAL_STATE) {
-    const esp_app_desc_t *app_desc = esp_app_get_description();
-    
-    // Store the firmware version
-    GLOBAL_STATE->SYSTEM_MODULE.version = strdup(app_desc->version);
-    if (GLOBAL_STATE->SYSTEM_MODULE.version == NULL) {
-        ESP_LOGE(TAG, "Failed to allocate memory for version");
-        GLOBAL_STATE->SYSTEM_MODULE.version = strdup("Unknown");
+bool SYSTEM_refresh_web_version(GlobalState *state)
+{
+    SystemModule *module = &state->SYSTEM_MODULE;
+    strcpy(module->axeOSVersion, "Unknown");
+    FILE *file = fopen("/version.txt", "r");
+    if (!file) return false;
+    char version[sizeof(module->axeOSVersion)];
+    bool ok = fgets(version, sizeof(version), file) != NULL && !ferror(file);
+    if (ok && !strchr(version, '\n') && !feof(file)) ok = false;
+    fclose(file);
+    if (!ok) return false;
+    version[strcspn(version, "\r\n")] = '\0';
+    if (!version[0]) return false;
+    strcpy(module->axeOSVersion, version);
+    ESP_LOGI(TAG, "Firmware %s, AxeOS %s", module->version, module->axeOSVersion);
+    if (strcmp(module->version, module->axeOSVersion)) {
+        ESP_LOGW(TAG, "Firmware and AxeOS versions differ. Update both images.");
     }
-    
-    // Read AxeOS version from SPIFFS
-    FILE *f = fopen("/version.txt", "r");
-    if (f == NULL) {
-        ESP_LOGW(TAG, "Failed to open /version.txt");
-        GLOBAL_STATE->SYSTEM_MODULE.axeOSVersion = strdup("Unknown");
-    } else {
-        char version[64];
-        if (fgets(version, sizeof(version), f) == NULL) {
-            ESP_LOGW(TAG, "Failed to read version from /version.txt");
-            GLOBAL_STATE->SYSTEM_MODULE.axeOSVersion = strdup("Unknown");
-        } else {
-            // Remove trailing newline if present
-            size_t len = strlen(version);
-            if (len > 0 && version[len - 1] == '\n') {
-                version[len - 1] = '\0';
-            }
-            GLOBAL_STATE->SYSTEM_MODULE.axeOSVersion = strdup(version);
-            if (GLOBAL_STATE->SYSTEM_MODULE.axeOSVersion == NULL) {
-                ESP_LOGE(TAG, "Failed to allocate memory for axeOSVersion");
-                GLOBAL_STATE->SYSTEM_MODULE.axeOSVersion = strdup("Unknown");
-            }
-        }
-        fclose(f);
-    }
-    
-    ESP_LOGI(TAG, "Firmware Version: %s", GLOBAL_STATE->SYSTEM_MODULE.version);
-    ESP_LOGI(TAG, "AxeOS Version: %s", GLOBAL_STATE->SYSTEM_MODULE.axeOSVersion);
-
-    if (strcmp(GLOBAL_STATE->SYSTEM_MODULE.version, GLOBAL_STATE->SYSTEM_MODULE.axeOSVersion) != 0) {
-        ESP_LOGE(TAG, "Firmware (%s) and AxeOS (%s) versions do not match. Please make sure to update both www.bin and esp-miner.bin.", 
-            GLOBAL_STATE->SYSTEM_MODULE.version, 
-            GLOBAL_STATE->SYSTEM_MODULE.axeOSVersion);
-    }
+    return true;
 }
 
 esp_err_t SYSTEM_init_peripherals(GlobalState * GLOBAL_STATE) {
@@ -173,6 +150,8 @@ esp_err_t SYSTEM_init_peripherals(GlobalState * GLOBAL_STATE) {
     ESP_RETURN_ON_ERROR(Thermal_init(&GLOBAL_STATE->DEVICE_CONFIG), TAG, "Thermal init failed!");
 
     vTaskDelay(500 / portTICK_PERIOD_MS);
+
+    GLOBAL_STATE->POWER_MANAGEMENT_MODULE.peripherals_ready = true;
 
     // Ensure overheat_mode config exists
     ESP_RETURN_ON_ERROR(ensure_overheat_mode_config(), TAG, "Failed to ensure overheat_mode config");

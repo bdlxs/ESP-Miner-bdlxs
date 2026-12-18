@@ -1,5 +1,5 @@
-<div id="loading" *ngIf="loading$ | async">
-    <figure>
+<div id="loading" role="status" aria-label="Loading" *ngIf="loading$ | async">
+    <figure aria-hidden="true">
         <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 17 25"

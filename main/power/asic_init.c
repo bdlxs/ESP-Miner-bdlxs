@@ -55,6 +55,10 @@ uint8_t asic_initialize(GlobalState *GLOBAL_STATE, asic_init_mode_t mode, uint32
     SERIAL_set_baud(ASIC_set_max_baud(GLOBAL_STATE));
     SERIAL_clear_buffer();
 
+    if (mode == ASIC_INIT_COLD_BOOT && GLOBAL_STATE->POWER_MANAGEMENT_MODULE.cooling) {
+        asic_hold_reset_low();
+        return 0;
+    }
     GLOBAL_STATE->ASIC_initalized = true;
     
     if (stabilization_delay_ms > 0) {

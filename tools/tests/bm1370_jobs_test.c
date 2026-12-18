@@ -338,9 +338,10 @@ static void share_queue_lifetime(void) {
     bm1370_jobs_unlock();
 }
 
-static void cached_job_parity(void) {
+static void cached_job_parity(char *prefix) {
     mining_notify job = notification;
     job.work_template = NULL;
+    job.coinbase_1 = prefix;
     job.work_extranonce2_len = 8;
     uint8_t branches[64];
     for(unsigned i=0;i<sizeof(branches);++i) branches[i] = i + 9;
@@ -353,7 +354,7 @@ static void cached_job_parity(void) {
     for(uint64_t i=0;i<256;i++) {
         uint64_t counter = i * 0x1234567a9bULL;
         extranonce_2_generate(counter, 8, expected_extra);
-        calculate_coinbase_tx_hash(job.coinbase_1,job.coinbase_2,job.work_extranonce1,expected_extra,tx);
+        assert(calculate_coinbase_tx_hash(job.coinbase_1,job.coinbase_2,job.work_extranonce1,expected_extra,tx));
         calculate_merkle_root_hash(tx, (const uint8_t (*)[32])branches, 2, root);
         construct_bm_job(&job, root, job.work_version_mask, job.work_difficulty, &reference);
         mining_build_bm1370_job(&job, counter, extra, &cached);
@@ -406,7 +407,11 @@ int main(void) {
     short_next_write = fail_after_short = true;
     assert(STRATUM_V1_submit_share(NULL, 10, "user", "job", "00", 0, 0, 0) < 0);
     assert(STRATUM_V1_get_response_time_ms(10, esp_timer_get_time()) < 0);
-    cached_job_parity();
+    cached_job_parity(notification.coinbase_1);
+    char prefix[321];
+    memset(prefix, 'a', sizeof(prefix) - 1);
+    prefix[sizeof(prefix) - 1] = 0;
+    cached_job_parity(prefix); // two complete blocks before the changing extranonce
     parity_and_pool_lifetimes();
     share_queue_lifetime();
     bounds_and_atomic_failure();

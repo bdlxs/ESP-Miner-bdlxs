@@ -1,5 +1,5 @@
 // Read-only diagnostic collection. Requires Node >=22; no npm dependencies.
-// Usage: node tools/capture_coinbase_profile.mjs URL OUTPUT_DIRECTORY [SECONDS] [WARMUP_SECONDS]
+// Usage: node tools/diagnostics/capture_coinbase_profile.mjs URL OUTPUT_DIRECTORY [SECONDS] [WARMUP_SECONDS]
 // Keeps only performance lines and public telemetry, never pool/Wi-Fi credentials.
 import {mkdir, writeFile, appendFile} from 'node:fs/promises';
 import {join} from 'node:path';

@@ -28,20 +28,20 @@ interface LayoutState {
 })
 export class LayoutService {
     private darkTheme = {
-        '--surface-a': '#0B1219',  // Darker navy
-        '--surface-b': '#070D17',  // Very dark navy (from image)
+        '--surface-a': '#16191E',  // Darker navy
+        '--surface-b': '#0D0F12',  // Very dark navy (from image)
         '--surface-c': 'rgba(255,255,255,0.03)',
-        '--surface-d': '#1A2632',  // Slightly lighter navy
-        '--surface-e': '#0B1219',
-        '--surface-f': '#0B1219',
-        '--surface-ground': '#070D17',
-        '--surface-section': '#070D17',
-        '--surface-card': '#0B1219',
-        '--surface-overlay': '#0B1219',
-        '--surface-border': '#1A2632',
+        '--surface-d': '#2A2E35',  // Slightly lighter navy
+        '--surface-e': '#16191E',
+        '--surface-f': '#16191E',
+        '--surface-ground': '#0D0F12',
+        '--surface-section': '#0D0F12',
+        '--surface-card': '#16191E',
+        '--surface-overlay': '#16191E',
+        '--surface-border': '#2A2E35',
         '--surface-hover': 'rgba(255,255,255,0.03)',
-        '--text-color': 'rgba(255, 255, 255, 0.87)',
-        '--text-color-secondary': 'rgba(255, 255, 255, 0.6)',
+        '--text-color': '#F4F5F7',
+        '--text-color-secondary': '#A4ACB9',
         '--maskbg': 'rgba(0,0,0,0.4)'
     };
 
@@ -105,31 +105,31 @@ export class LayoutService {
                         this.accentColors = { ...settings.accentColors };
                     }
                 } else {
-                    // Save default red dark theme if no settings exist
+                    // Save default amber dark theme if no settings exist
                     this.themeService.saveThemeSettings({
                         colorScheme: 'dark',
                         accentColors: {
-                            '--primary-color': '#F80421',
-                            '--primary-color-text': '#ffffff',
-                            '--highlight-bg': '#F80421',
-                            '--highlight-text-color': '#ffffff',
-                            '--focus-ring': '0 0 0 0.2rem rgba(248,4,33,0.2)',
+                            '--primary-color': '#FFAC46',
+                            '--primary-color-text': '#16100B',
+                            '--highlight-bg': '#FFAC46',
+                            '--highlight-text-color': '#16100B',
+                            '--focus-ring': '0 0 0 0.2rem rgba(255,172,70,0.2)',
                             '--slider-bg': '#dee2e6',
-                            '--slider-range-bg': '#F80421',
-                            '--slider-handle-bg': '#F80421',
+                            '--slider-range-bg': '#FFAC46',
+                            '--slider-handle-bg': '#FFAC46',
                             '--progressbar-bg': '#dee2e6',
-                            '--progressbar-value-bg': '#F80421',
-                            '--checkbox-border': '#F80421',
-                            '--checkbox-bg': '#F80421',
-                            '--checkbox-hover-bg': '#df031d',
-                            '--button-bg': '#F80421',
-                            '--button-hover-bg': '#df031d',
-                            '--button-focus-shadow': '0 0 0 2px #ffffff, 0 0 0 4px #F80421',
-                            '--togglebutton-bg': '#F80421',
-                            '--togglebutton-border': '1px solid #F80421',
-                            '--togglebutton-hover-bg': '#df031d',
-                            '--togglebutton-hover-border': '1px solid #df031d',
-                            '--togglebutton-text-color': '#ffffff'
+                            '--progressbar-value-bg': '#FFAC46',
+                            '--checkbox-border': '#FFAC46',
+                            '--checkbox-bg': '#FFAC46',
+                            '--checkbox-hover-bg': '#FFC177',
+                            '--button-bg': '#FFAC46',
+                            '--button-hover-bg': '#FFC177',
+                            '--button-focus-shadow': '0 0 0 2px #ffffff, 0 0 0 4px #FFAC46',
+                            '--togglebutton-bg': '#FFAC46',
+                            '--togglebutton-border': '1px solid #FFAC46',
+                            '--togglebutton-hover-bg': '#FFC177',
+                            '--togglebutton-hover-border': '1px solid #FFC177',
+                            '--togglebutton-text-color': '#16100B'
                         }
                     }).subscribe();
                 }
@@ -204,7 +204,7 @@ export class LayoutService {
     changeTheme() {
         const config = this.config();
 
-        // Both AxeOS palettes use navy backgrounds. Match the component theme
+        // Both AxeOS palettes use dark backgrounds. Match the component theme
         // and PrimeFlex text utilities to those backgrounds.
         document.documentElement.classList.add('app-dark');
 

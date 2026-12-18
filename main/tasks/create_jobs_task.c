@@ -111,8 +111,8 @@ static void generate_work_impl(GlobalState *GLOBAL_STATE, mining_notify *notific
     uint32_t version_mask = GLOBAL_STATE->version_mask;
 
     uint8_t tx_hash[32], merkle_root[32];
-    calculate_coinbase_tx_hash(notification->coinbase_1, notification->coinbase_2,
-                               GLOBAL_STATE->extranonce_str, extranonce_hex, tx_hash);
+    if (!calculate_coinbase_tx_hash(notification->coinbase_1, notification->coinbase_2,
+                               GLOBAL_STATE->extranonce_str, extranonce_hex, tx_hash)) return;
     calculate_merkle_root_hash(tx_hash, (const uint8_t (*)[32])notification->merkle_branches,
                               notification->n_merkle_branches, merkle_root);
 

@@ -1,12 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { AppComponent } from './app.component';
-import { SnowflakesComponent } from './components/snowflakes/snowflakes.component';
 import { RouterModule } from '@angular/router';
 
 describe('AppComponent', () => {
   beforeEach(() => TestBed.configureTestingModule({
     imports: [RouterModule],
-    declarations: [AppComponent, SnowflakesComponent]
+    declarations: [AppComponent]
   }));
 
   it('should create the app', () => {

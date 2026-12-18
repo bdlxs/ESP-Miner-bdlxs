@@ -1,3 +1,5 @@
+import {isPoolCoin} from './pool-coins';
+
 export const PROFILE_LIMIT = 8;
 
 export interface PoolSettings {
@@ -25,7 +27,7 @@ export function poolProfile(name: string, value: Record<string, unknown>): PoolP
   if (!name || name.length > 32 || typeof URL !== 'string' || !URL.trim() || URL.length > 255 ||
       typeof User !== 'string' || !User.trim() || User.length > 3999 ||
       typeof Cert !== 'string' || Cert.length > 3999 || !fits(Port, 1, 65535) ||
-      !fits(Coin, 0, 3) || !fits(TLS, 0, 2) || !fits(SuggestedDifficulty, 0, 65535) ||
+      !isPoolCoin(Coin) || !fits(TLS, 0, 2) || !fits(SuggestedDifficulty, 0, 65535) ||
       typeof ExtranonceSubscribe !== 'boolean' || typeof DecodeCoinbase !== 'boolean') return null;
   return {name, settings: {URL, Port, User, Coin, TLS, Cert, SuggestedDifficulty, ExtranonceSubscribe, DecodeCoinbase}};
 }

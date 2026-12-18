@@ -5,27 +5,27 @@
 
 #define DEFAULT_THEME "dark"
 #define DEFAULT_COLORS "{ "\
-        "\"--primary-color\":\"#F80421\", "\
-        "\"--primary-color-text\":\"#ffffff\", "\
-        "\"--highlight-bg\":\"#F80421\", "\
-        "\"--highlight-text-color\":\"#ffffff\", "\
-        "\"--focus-ring\":\"0 0 0 0.2rem rgba(248,4,33,0.2)\", "\
+        "\"--primary-color\":\"#FFAC46\", "\
+        "\"--primary-color-text\":\"#16100B\", "\
+        "\"--highlight-bg\":\"#FFAC46\", "\
+        "\"--highlight-text-color\":\"#16100B\", "\
+        "\"--focus-ring\":\"0 0 0 0.2rem rgba(255,172,70,0.2)\", "\
         "\"--slider-bg\":\"#dee2e6\", "\
-        "\"--slider-range-bg\":\"#F80421\", "\
-        "\"--slider-handle-bg\":\"#F80421\", "\
+        "\"--slider-range-bg\":\"#FFAC46\", "\
+        "\"--slider-handle-bg\":\"#FFAC46\", "\
         "\"--progressbar-bg\":\"#dee2e6\", "\
-        "\"--progressbar-value-bg\":\"#F80421\", "\
-        "\"--checkbox-border\":\"#F80421\", "\
-        "\"--checkbox-bg\":\"#F80421\", "\
-        "\"--checkbox-hover-bg\":\"#df031d\", "\
-        "\"--button-bg\":\"#F80421\", "\
-        "\"--button-hover-bg\":\"#df031d\", "\
-        "\"--button-focus-shadow\":\"0 0 0 2px #ffffff, 0 0 0 4px #F80421\", "\
-        "\"--togglebutton-bg\":\"#F80421\", "\
-        "\"--togglebutton-border\":\"1px solid #F80421\", "\
-        "\"--togglebutton-hover-bg\":\"#df031d\", "\
-        "\"--togglebutton-hover-border\":\"1px solid #df031d\", "\
-        "\"--togglebutton-text-color\":\"#ffffff\" "\
+        "\"--progressbar-value-bg\":\"#FFAC46\", "\
+        "\"--checkbox-border\":\"#FFAC46\", "\
+        "\"--checkbox-bg\":\"#FFAC46\", "\
+        "\"--checkbox-hover-bg\":\"#FFC177\", "\
+        "\"--button-bg\":\"#FFAC46\", "\
+        "\"--button-hover-bg\":\"#FFC177\", "\
+        "\"--button-focus-shadow\":\"0 0 0 2px #ffffff, 0 0 0 4px #FFAC46\", "\
+        "\"--togglebutton-bg\":\"#FFAC46\", "\
+        "\"--togglebutton-border\":\"1px solid #FFAC46\", "\
+        "\"--togglebutton-hover-bg\":\"#FFC177\", "\
+        "\"--togglebutton-hover-border\":\"1px solid #FFC177\", "\
+        "\"--togglebutton-text-color\":\"#16100B\" "\
         "}"
 
 // Register theme API endpoints

@@ -4,8 +4,8 @@
 #include "asic_common.h"
 
 typedef struct {
-    uint32_t value;
     uint64_t time_us;
+    uint32_t value;
     float hashrate;
 } measurement_t;
 
@@ -14,7 +14,7 @@ typedef struct {
     measurement_t** domain_measurements;
     measurement_t* error_measurement;
 
-    bool is_initialized;
+    _Atomic bool is_initialized;
 } HashrateMonitorModule;
 
 void hashrate_monitor_task(void *pvParameters);

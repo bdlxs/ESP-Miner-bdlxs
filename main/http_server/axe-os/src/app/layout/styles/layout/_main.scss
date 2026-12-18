@@ -1,9 +1,11 @@
 @use "./variables" as *;
 :root {
-    --font-family: 'Nippo-Regular', sans-serif;
-    --sidebar-width: 12rem;
-    --topbar-height: 5.5rem;
-    --border-radius: 2px;
+    --font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+    --sidebar-width: 13.5rem;
+    --topbar-height: 4.5rem;
+    --border-radius: 8px;
+    --page-gutter: clamp(1rem, 2.65vw, 2.75rem);
     --inline-spacing: 0.5rem;
     --content-padding: 1rem;
     color-scheme: dark;
@@ -20,6 +22,7 @@ html {
 
 body {
     font-family: var(--font-family);
+    line-height: 1.45;
     color: var(--text-color);
     background-color: var(--surface-ground);
     margin: 0;
@@ -35,6 +38,7 @@ a {
 }
 
 .layout-wrapper {
+    --main-offset: 0px;
     min-height: 100vh;
 }
 
