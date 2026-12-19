@@ -223,6 +223,7 @@ export class HomeComponent implements OnInit, OnDestroy {
           tension: 0,
           pointRadius: 0,
           pointHoverRadius: 5,
+          pointStyle: 'rect',
           borderWidth: 1.8,
           yAxisID: 'y',
           hidden: false
@@ -237,6 +238,7 @@ export class HomeComponent implements OnInit, OnDestroy {
           tension: 0,
           pointRadius: 0,
           pointHoverRadius: 5,
+          pointStyle: 'rect',
           borderWidth: 1.8,
           yAxisID: 'y2',
           hidden: false
@@ -252,6 +254,7 @@ export class HomeComponent implements OnInit, OnDestroy {
           display: false
         },
         tooltip: {
+          cornerRadius: 0,
           callbacks: {
             title: (items: { parsed: { x: number } }[]) => items.length ? new Date(items[0].parsed.x).toLocaleString() : '',
             label: function (tooltipItem: any) {

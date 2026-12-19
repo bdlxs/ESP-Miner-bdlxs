@@ -386,3 +386,8 @@ select.p-inputtext {
     .dashboard-chart-selectors .p-select-label {padding-inline:.25rem}
     .dashboard-chart-selectors .p-select-dropdown {width:1.7rem}
 }
+
+// Square corners everywhere: one rule overrides the component, theme and PrimeNG radii
+// (and the --border-radius variable users). Only the seasonal snowflakes stay round.
+*, *::before, *::after {border-radius:0!important}
+.snowflake {border-radius:50%!important}
