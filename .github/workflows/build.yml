@@ -18,11 +18,13 @@ jobs:
     # Ubuntu 26.04: GCC 15 (-std=gnu23), mbedTLS 3.6, cJSON 1.7.
     container: ubuntu:26.04
     steps:
+      # nodejs: Forgejo runners execute JavaScript actions (checkout) inside the job
+      # container, unlike GitHub, which mounts its own Node.js.
       - name: Install packages
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            build-essential git ca-certificates curl python3 libmbedtls-dev libcjson-dev
+            build-essential git ca-certificates curl python3 nodejs libmbedtls-dev libcjson-dev
 
       - name: Checkout
         uses: actions/checkout@v7

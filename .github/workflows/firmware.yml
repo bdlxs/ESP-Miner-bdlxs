@@ -22,7 +22,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # --- AxeOS (web UI) -------------------------------------------------------------
+      # GitHub's ubuntu-24.04 image ships these tools. Forgejo runners map the same label
+      # to a smaller image (node:20-bookworm on Fjord), so install only what is missing.
+      # ESP-IDF does not install cmake and ninja itself on Linux.
+      - name: Build tools (if missing)
+        run: |
+          missing=""
+          command -v cmake > /dev/null || missing="${missing} cmake"
+          command -v ninja > /dev/null || missing="${missing} ninja-build"
+          python3 -c 'import ensurepip' 2> /dev/null || missing="${missing} python3-venv"
+          if [ -n "${missing}" ]; then
+            sudo="$(command -v sudo || true)"
+            ${sudo} apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive ${sudo} apt-get install -y -qq --no-install-recommends ${missing}
+          fi
+          if ! command -v rustup > /dev/null; then
+            curl --proto '=https' -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
+          fi
+
+      # --- AxeOS (web UI)-------------------------------------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
