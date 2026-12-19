@@ -154,9 +154,20 @@ void hashrate_monitor_task(void *pvParameters)
 
     HASHRATE_MONITOR_MODULE->is_initialized = true;
 
+    const size_t measurement_count = (size_t)asic_count * (hash_domains + 2);
     TickType_t taskWakeTime = xTaskGetTickCount();
     while (1) {
         if (!GLOBAL_STATE->ASIC_initalized) {
+            // A reset ASIC (thermal recovery) restarts its counters from zero: drop the
+            // old samples, or the first new reading is a wrapped difference (a huge spike
+            // in the hashrate, the error rate and their averages). The ASIC is off, so
+            // no register result can arrive meanwhile.
+            for (size_t i = 0; i < measurement_count; i++) {
+                data[i].time_us = 0;
+                data[i].hashrate = 0;
+            }
+            SYSTEM_MODULE->current_hashrate = 0;
+            SYSTEM_MODULE->error_percentage = 0;
             vTaskDelayUntil(&taskWakeTime, pdMS_TO_TICKS(POLL_RATE));
             continue;
         }

@@ -74,11 +74,14 @@ void ASIC_result_task(void *pvParameters)
             int queued = GLOBAL_STATE->transport ? bm1370_jobs_queue_share_locked(
                 &saved, asic_result->nonce, mining_submit_version_bits(active_job, asic_result->rolled_version)) : 0;
             bm1370_jobs_unlock();
-            if (!queued) {
-                ESP_LOGI("job_store", "Discarded stale result before submission");
+            if (queued <= 0) {
+                if (queued == 0) ESP_LOGI("job_store", "Discarded stale result before submission (diff %.1f)", nonce_diff);
+                else ESP_LOGW("job_store", "Pending share queue full, result dropped (diff %.1f)", nonce_diff);
+                // The hash is real work: it still counts for the best difficulty,
+                // but an unsubmitted nonce can never be a found block.
+                SYSTEM_notify_unsubmitted_nonce(GLOBAL_STATE, nonce_diff);
                 continue;
             }
-            if (queued < 0) ESP_LOGW("job_store", "Pending share queue full");
         }
 #endif
         ESP_LOGI(TAG, "ID: %s, ASIC nr: %d, ver: %08" PRIX32 " Nonce %08" PRIX32 " diff %.1f of %ld.",

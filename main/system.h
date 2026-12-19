@@ -11,6 +11,8 @@ esp_err_t SYSTEM_init_peripherals(GlobalState * GLOBAL_STATE);
 void SYSTEM_notify_accepted_share(GlobalState * GLOBAL_STATE);
 void SYSTEM_notify_rejected_share(GlobalState * GLOBAL_STATE, const char * error_msg);
 void SYSTEM_notify_found_nonce(GlobalState * GLOBAL_STATE, double diff, uint32_t target);
+// Best difficulty only, for a nonce that was not submitted (stale job, full queue).
+void SYSTEM_notify_unsubmitted_nonce(GlobalState * GLOBAL_STATE, double diff);
 void SYSTEM_notify_new_ntime(GlobalState * GLOBAL_STATE, uint32_t ntime);
 
 #endif /* SYSTEM_H_ */

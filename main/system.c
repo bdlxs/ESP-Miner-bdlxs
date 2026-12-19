@@ -222,20 +222,11 @@ void SYSTEM_notify_new_ntime(GlobalState * GLOBAL_STATE, uint32_t ntime)
     settimeofday(&tv, NULL);
 }
 
-void SYSTEM_notify_found_nonce(GlobalState * GLOBAL_STATE, double diff, uint32_t target)
+static void update_best_diff(SystemModule * module, double diff)
 {
-    SystemModule * module = &GLOBAL_STATE->SYSTEM_MODULE;
-
     if ((uint64_t) diff > module->best_session_nonce_diff) {
         module->best_session_nonce_diff = (uint64_t) diff;
         suffixString((uint64_t) diff, module->best_session_diff_string, DIFF_STRING_SIZE, 0);
-    }
-
-    double network_diff = networkDifficulty(target);
-    if (diff >= network_diff) {
-        module->block_found++;
-        module->show_new_block = true;
-        ESP_LOGI(TAG, "FOUND BLOCK!!!!!!!!!!!!!!!!!!!!!! %f >= %f (count: %d)", diff, network_diff, module->block_found);
     }
 
     if ((uint64_t) diff <= module->best_nonce_diff) {
@@ -247,8 +238,26 @@ void SYSTEM_notify_found_nonce(GlobalState * GLOBAL_STATE, double diff, uint32_t
 
     // make the best_nonce_diff into a string
     suffixString((uint64_t) diff, module->best_diff_string, DIFF_STRING_SIZE, 0);
+    ESP_LOGI(TAG, "New best difficulty: %s", module->best_diff_string);
+}
 
-    ESP_LOGI(TAG, "Network diff: %f", network_diff);
+void SYSTEM_notify_unsubmitted_nonce(GlobalState * GLOBAL_STATE, double diff)
+{
+    update_best_diff(&GLOBAL_STATE->SYSTEM_MODULE, diff);
+}
+
+void SYSTEM_notify_found_nonce(GlobalState * GLOBAL_STATE, double diff, uint32_t target)
+{
+    SystemModule * module = &GLOBAL_STATE->SYSTEM_MODULE;
+
+    double network_diff = networkDifficulty(target);
+    if (diff >= network_diff) {
+        module->block_found++;
+        module->show_new_block = true;
+        ESP_LOGI(TAG, "FOUND BLOCK!!!!!!!!!!!!!!!!!!!!!! %f >= %f (count: %d)", diff, network_diff, module->block_found);
+    }
+
+    update_best_diff(module, diff);
 }
 
 static esp_err_t ensure_overheat_mode_config() {

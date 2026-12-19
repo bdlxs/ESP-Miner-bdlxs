@@ -43,6 +43,9 @@
 #define STRATUM_DIFFICULTY CONFIG_STRATUM_DIFFICULTY
 
 #define TRANSPORT_TIMEOUT_MS 5000
+// Pools send a job at least every minute or so (public-pool: ≤ 62 s). A session
+// without any job for this long is stuck even if TCP keepalive still succeeds.
+#define POOL_SILENCE_TIMEOUT_MS (5 * 60 * 1000)
 
 #define BUFFER_SIZE 1024
 
@@ -776,8 +779,16 @@ void stratum_task(void * pvParameters)
 #if CONFIG_BM1370_FIXED_JOBS
         int64_t partial_since_us = 0;
 #endif
+        int64_t last_job_us = esp_timer_get_time();
         while (1) {
             char *line;
+            if (esp_timer_get_time() - last_job_us > (int64_t)POOL_SILENCE_TIMEOUT_MS * 1000) {
+                // Counts toward the fallback switch: retry_attempts is only reset by a job.
+                ESP_LOGE(TAG, "No job from the pool for %d s, reconnecting...", POOL_SILENCE_TIMEOUT_MS / 1000);
+                retry_attempts++;
+                stratum_close_connection(GLOBAL_STATE);
+                break;
+            }
 #if CONFIG_BM1370_FIXED_JOBS
             if (fixed_session) {
                 if (!session_current(GLOBAL_STATE, session_transport)) break;
@@ -798,7 +809,11 @@ void stratum_task(void * pvParameters)
                 }
             } else
 #endif
-            line = STRATUM_V1_receive_jsonrpc_line(session_transport);
+            {
+                // Bounded reads, so the silence check above runs while the pool is quiet.
+                stratum_read_result read = STRATUM_V1_read_step(session_transport, TRANSPORT_TIMEOUT_MS, &line);
+                if (read == STRATUM_READ_IDLE || read == STRATUM_READ_MORE) continue;
+            }
             if (!line) {
                 ESP_LOGE(TAG, "Failed to receive JSON-RPC line, reconnecting...");
                 retry_attempts++;
@@ -824,6 +839,9 @@ void stratum_task(void * pvParameters)
                     break;
                 }
                 GLOBAL_STATE->SYSTEM_MODULE.work_received++;
+                // A job proves the session works: setup replies alone do not.
+                last_job_us = receive_time_us;
+                retry_attempts = 0;
                 mining_notify *notification = stratum_api_v1_message.mining_notification;
                 const uint32_t ntime = notification->ntime;
                 const bool clean_jobs = notification->clean_jobs;
@@ -925,8 +943,6 @@ void stratum_task(void * pvParameters)
                     SYSTEM_notify_rejected_share(GLOBAL_STATE, reason);
                 }
             } else if (stratum_api_v1_message.method == STRATUM_RESULT_SETUP) {
-                // Reset retry attempts after successfully receiving data.
-                retry_attempts = 0;
                 if (stratum_api_v1_message.response_success) {
                     ESP_LOGI(TAG, "setup message accepted");
                     if (stratum_api_v1_message.message_id == authorize_message_id) {

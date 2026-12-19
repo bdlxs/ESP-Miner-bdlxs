@@ -54,6 +54,11 @@ void BAP_send_message(bap_command_t cmd, const char *parameter, const char *valu
     uint8_t checksum = BAP_calculate_checksum(sentence_body);
 
     len = snprintf(message, sizeof(message), "$%s*%02X\r\n", sentence_body, checksum);
+    // snprintf returns the untruncated length: never send past the buffer.
+    if (len < 0 || len >= (int)sizeof(message)) {
+        ESP_LOGW(TAG, "Message too long, dropped");
+        return;
+    }
 
     if (bap_uart_send_mutex != NULL && xSemaphoreTake(bap_uart_send_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         uart_write_bytes(BAP_UART_NUM, message, len);
@@ -82,6 +87,11 @@ void BAP_send_message_with_queue(bap_command_t cmd, const char *parameter, const
     uint8_t checksum = BAP_calculate_checksum(sentence_body);
 
     len = snprintf(message, sizeof(message), "$%s*%02X\r\n", sentence_body, checksum);
+    // snprintf returns the untruncated length: never send past the buffer.
+    if (len < 0 || len >= (int)sizeof(message)) {
+        ESP_LOGW(TAG, "Message too long, dropped");
+        return;
+    }
 
     msg.message = malloc(len + 1);
     if (msg.message == NULL) {
