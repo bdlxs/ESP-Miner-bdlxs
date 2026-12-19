@@ -31,6 +31,8 @@ jobs:
           command -v cmake > /dev/null || missing="${missing} cmake"
           command -v ninja > /dev/null || missing="${missing} ninja-build"
           python3 -c 'import ensurepip' 2> /dev/null || missing="${missing} python3-venv"
+          # install.sh checks every tool it installs: openocd-esp32 needs libusb.
+          /sbin/ldconfig -p | grep -q 'libusb-1\.0\.so\.0' || missing="${missing} libusb-1.0-0"
           if [ -n "${missing}" ]; then
             sudo="$(command -v sudo || true)"
             ${sudo} apt-get update -qq
