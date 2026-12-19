@@ -79,7 +79,8 @@ jobs:
           path: ~/.rustup/toolchains/axeos-esp
           key: rust-esp-${{ env.RUST_ESP_VERSION }}-x86_64-linux
 
-      - name: Install Rust toolchain axeos-esp ${{ env.RUST_ESP_VERSION }}
+      # Static step names: Forgejo shows ${{ }} in a step name unexpanded.
+      - name: Install Rust toolchain axeos-esp
         if: steps.rust-cache.outputs.cache-hit != 'true'
         run: |
           base="https://github.com/esp-rs/rust-build/releases/download/v${RUST_ESP_VERSION}"
@@ -116,7 +117,7 @@ jobs:
             ~/.espressif
           key: esp-idf-${{ env.IDF_VERSION }}-esp32s3-1
 
-      - name: Install ESP-IDF ${{ env.IDF_VERSION }}
+      - name: Install ESP-IDF
         if: steps.idf-cache.outputs.cache-hit != 'true'
         run: |
           git clone --branch "${IDF_VERSION}" --depth 1 --recursive --shallow-submodules \
@@ -131,8 +132,25 @@ jobs:
           idf.py build
           python -c "import json; print('Version:', json.load(open('build/project_description.json'))['project_version'])"
 
+      # actions/upload-artifact v4 and later refuse to run outside github.com (their GHES
+      # check reads GITHUB_SERVER_URL). Forgejo maintains a compatible fork.
       - name: Upload firmware
+        if: github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          if-no-files-found: error
+          path: |
+            build/esp-miner.bin
+            build/esp-miner.elf
+            build/www.bin
+            build/ota_data_initial.bin
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+
+      - name: Upload firmware (Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
         with:
           name: firmware
           if-no-files-found: error
