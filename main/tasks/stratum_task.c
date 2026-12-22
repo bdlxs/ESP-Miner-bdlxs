@@ -47,6 +47,9 @@
 // Pools send a job at least every minute or so (public-pool: ≤ 62 s). A session
 // without any job for this long is stuck even if TCP keepalive still succeeds.
 #define POOL_SILENCE_TIMEOUT_MS (5 * 60 * 1000)
+// Until its first job, a pool that accepted the connection gets 30 s: a silent
+// one would otherwise hold the miner 5 minutes before failover (upstream #2164).
+#define POOL_SETUP_TIMEOUT_MS (30 * 1000)
 
 #define BUFFER_SIZE 1024
 
@@ -760,11 +763,13 @@ void stratum_task(void * pvParameters)
 #endif
 
         ///// Start Stratum Action
-        // mining.configure - ID: 1
-        STRATUM_V1_configure_version_rolling(session_transport, STRATUM_ID_CONFIGURE, &GLOBAL_STATE->version_mask);
-
-        // mining.subscribe - ID: 2
-        STRATUM_V1_subscribe(session_transport, STRATUM_ID_SUBSCRIBE, GLOBAL_STATE->DEVICE_CONFIG.family.asic.name);
+        // A setup line that cannot be sent leaves the session waiting for replies that
+        // never come: skip the session (its cleanup below still runs) and reconnect,
+        // counting toward the fallback switch.
+        // mining.configure - ID: 1, mining.subscribe - ID: 2
+        bool setup_sent =
+            STRATUM_V1_configure_version_rolling(session_transport, STRATUM_ID_CONFIGURE, &GLOBAL_STATE->version_mask) >= 0 &&
+            STRATUM_V1_subscribe(session_transport, STRATUM_ID_SUBSCRIBE, GLOBAL_STATE->DEVICE_CONFIG.family.asic.name) >= 0;
 
         char * username = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_user : GLOBAL_STATE->SYSTEM_MODULE.pool_user;
         const bool multipool = mining_pool_is_zpool_sha256(stratum_url);
@@ -783,17 +788,23 @@ void stratum_task(void * pvParameters)
         const int authorize_message_id = 3;
 
         //mining.authorize - ID: 3
-        STRATUM_V1_authorize(session_transport, authorize_message_id, username, password);
+        setup_sent = setup_sent && STRATUM_V1_authorize(session_transport, authorize_message_id, username, password) >= 0;
+        if (!setup_sent) {
+            ESP_LOGE(TAG, "Failed to send Stratum setup, reconnecting...");
+            retry_attempts++;
+            stratum_close_connection(GLOBAL_STATE);
+        }
 
 #if CONFIG_BM1370_FIXED_JOBS
         int64_t partial_since_us = 0;
 #endif
         int64_t last_job_us = esp_timer_get_time();
-        while (1) {
+        int silence_timeout_ms = POOL_SETUP_TIMEOUT_MS;
+        while (setup_sent) {
             char *line;
-            if (esp_timer_get_time() - last_job_us > (int64_t)POOL_SILENCE_TIMEOUT_MS * 1000) {
+            if (esp_timer_get_time() - last_job_us > (int64_t)silence_timeout_ms * 1000) {
                 // Counts toward the fallback switch: retry_attempts is only reset by a job.
-                ESP_LOGE(TAG, "No job from the pool for %d s, reconnecting...", POOL_SILENCE_TIMEOUT_MS / 1000);
+                ESP_LOGE(TAG, "No job from the pool for %d s, reconnecting...", silence_timeout_ms / 1000);
                 retry_attempts++;
                 stratum_close_connection(GLOBAL_STATE);
                 break;
@@ -851,6 +862,7 @@ void stratum_task(void * pvParameters)
                 GLOBAL_STATE->SYSTEM_MODULE.work_received++;
                 // A job proves the session works: setup replies alone do not.
                 last_job_us = receive_time_us;
+                silence_timeout_ms = POOL_SILENCE_TIMEOUT_MS;
                 retry_attempts = 0;
                 mining_notify *notification = stratum_api_v1_message.mining_notification;
                 const uint32_t ntime = notification->ntime;
@@ -967,6 +979,14 @@ void stratum_task(void * pvParameters)
                     }
                 } else {
                     ESP_LOGE(TAG, "setup message rejected: %s", stratum_api_v1_message.error_str);
+                    // Without authorization or subscription the pool sends no job:
+                    // reconnect, counting toward the fallback switch (upstream #2164).
+                    if (stratum_api_v1_message.message_id == authorize_message_id ||
+                        stratum_api_v1_message.message_id == STRATUM_ID_SUBSCRIBE) {
+                        retry_attempts++;
+                        stratum_close_connection(GLOBAL_STATE);
+                        break;
+                    }
                 }
             }
 
