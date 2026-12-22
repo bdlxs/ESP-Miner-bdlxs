@@ -11,11 +11,15 @@
 #include "stratum_task.h"
 #include "hashrate_monitor_task.h"
 #include "asic.h"
+#include "asic_work.h"
+#include <inttypes.h>
 #if CONFIG_BM1370_FIXED_JOBS
 #include "bm1370_jobs.h"
 #endif
 
 static const char *TAG = "asic_result";
+// Only this task reads results, so the filter needs no lock.
+static asic_share_filter share_filter;
 
 void ASIC_result_task(void *pvParameters)
 {
@@ -67,6 +71,14 @@ void ASIC_result_task(void *pvParameters)
         }
         // check the nonce difficulty
         double nonce_diff = test_nonce_value(active_job, asic_result->nonce, asic_result->rolled_version);
+        if (nonce_diff >= active_job->pool_diff &&
+            !asic_share_filter_first(&share_filter, asic_result->nonce, asic_result->rolled_version)) {
+            // A narrow version mask (0000e000 on some LCC pools) makes the BM1370 report
+            // the same nonce again, and a resent job repeats the same work: the pool
+            // would reject the copy as a duplicate.
+            ESP_LOGI(TAG, "Duplicate result skipped: job %02X nonce %08" PRIX32, job_id, asic_result->nonce);
+            continue;
+        }
 
 #if CONFIG_BM1370_FIXED_JOBS
         if (ASIC_uses_fixed_jobs(GLOBAL_STATE) && nonce_diff >= active_job->pool_diff) {

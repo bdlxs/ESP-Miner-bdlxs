@@ -4,6 +4,7 @@
 #include "thermal/thermal_limits.h"
 #include "frequency_transition_bmXX.h"
 #include "pll.h"
+#include "asic_work.h"
 
 static float last;
 static bool fail;
@@ -55,6 +56,29 @@ int main(void)
         assert(asic_resolve_settings(d, &mhz, &mv) == ASIC_SETTINGS_DEFAULTS);
         assert(mhz == a->default_frequency_mhz && mv == a->default_voltage_mv);
     }
+    // Register 0x10 follows the clock (upstream formula); 0 for nonsense input.
+    assert(asic_hash_counting_number(600, 1, 128) == 698782);
+    assert(asic_hash_counting_number(600, 4, 128) == 174494);
+    assert(asic_hash_counting_number(525, 1, 128) > asic_hash_counting_number(600, 1, 128));
+    assert(asic_hash_counting_number(0, 1, 128) == 0 && asic_hash_counting_number(600, 0, 128) == 0);
+    // 3 rolled bits leave about 53 ms of work at 600 MHz, a full mask minutes.
+    double narrow = asic_job_timeout_ms(600, 1, 2040, 128, 0x0000e000);
+    assert(narrow > 53 && narrow < 53.2);
+    assert(asic_job_timeout_ms(600, 1, 2040, 128, 0x1fffe000) > 200000);
+    assert(asic_job_timeout_ms(600, 1, 2040, 128, 0) == narrow);
+    assert(asic_job_timeout_ms(0, 1, 2040, 128, 0x0000e000) == 0);
+
+    // A narrow version mask makes the BM1370 report the same nonce again and again, and a
+    // pool resending a job makes it redo the same work under another chip job id: submit once.
+    asic_share_filter filter = {0};
+    assert(asic_share_filter_first(&filter, 0x12345678, 0x20002000));
+    assert(!asic_share_filter_first(&filter, 0x12345678, 0x20002000));
+    assert(asic_share_filter_first(&filter, 0x12345678, 0x20004000)); // other version
+    assert(asic_share_filter_first(&filter, 0x12345679, 0x20002000)); // other nonce
+    for (uint32_t i = 0; i < ASIC_SHARE_FILTER_SIZE; i++) assert(asic_share_filter_first(&filter, i, 0));
+    assert(asic_share_filter_first(&filter, 0x12345678, 0x20002000)); // evicted by newer shares
+    assert(!asic_share_filter_first(&filter, ASIC_SHARE_FILTER_SIZE - 1, 0));
+
     uint8_t fb, ref, p1, p2;
     float actual;
     const int limits[][2] = {{60,200}, {144,235}, {160,239}};

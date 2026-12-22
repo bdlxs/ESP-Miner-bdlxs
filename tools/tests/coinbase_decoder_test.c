@@ -310,10 +310,14 @@ static void test_litecoin_cash(void) {
     for (unsigned type = 1; type < 256; type++)
         assert(!mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x20000000 | (type << 16)));
     assert(mining_network_job_supported(MINING_NETWORK_BITCOIN, 0x20010000));
-    // Rolling never touches the PoW type: bits 13..15 and 24..28 of the BIP-320 range remain.
-    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x1fffe000) == 0x1f00e000);
-    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, UINT32_MAX) == 0xff00ffffu);
+    // Rolling never touches the PoW type, and the BM1370 only rolls the low block
+    // of a split mask: keep that block.
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x1fffe000) == 0x0000e000);
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x0000e000) == 0x0000e000);
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x0700e000) == 0x0000e000);
     assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x00ff0000) == 0);
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0) == 0);
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, UINT32_MAX) == 0x0000ffffu);
 }
 
 static void test_account_names(void) {

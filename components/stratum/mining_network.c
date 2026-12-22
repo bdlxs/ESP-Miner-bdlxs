@@ -223,12 +223,22 @@ bool mining_network_job_supported(mining_network_t network, uint32_t version)
     }
 }
 
+// The run of consecutive set bits that starts at the lowest one.
+static uint32_t lowest_bit_run(uint32_t mask)
+{
+    const uint32_t low = mask & -mask;
+    return ((mask + low) & ~mask) - low;
+}
+
 // Rolling an algorithm bit would hash the job as another algorithm: every share invalid.
 uint32_t mining_network_version_mask(mining_network_t network, uint32_t mask)
 {
     switch (network) {
         case MINING_NETWORK_DIGIBYTE: return mask & ~DIGIBYTE_ALGO_BITS;
-        case MINING_NETWORK_LITECOIN_CASH: return mask & ~LITECOIN_CASH_POW_TYPE_BITS;
+        // Without bits 16..23 the BIP-320 range splits in two. The BM1370 rolls only
+        // the low block of a split mask (measured: 1f00e000 gives bits 13..15 only,
+        // 1f000000 no nonce at all): ask for that block so job timing matches.
+        case MINING_NETWORK_LITECOIN_CASH: return lowest_bit_run(mask & ~LITECOIN_CASH_POW_TYPE_BITS);
         default: return mask;
     }
 }
