@@ -747,6 +747,11 @@ void stratum_task(void * pvParameters)
 #endif
         stratum_reset_uid(GLOBAL_STATE);
         clean_queue_locked(GLOBAL_STATE, "connect");
+        // Until this pool sends mining.set_difficulty, the previous pool's value must
+        // not apply. Assume the difficulty this session suggests (never below what the
+        // ASIC reports): a job that arrives first then submits no low-difficulty shares.
+        const uint16_t asic_difficulty = GLOBAL_STATE->DEVICE_CONFIG.family.asic.difficulty;
+        GLOBAL_STATE->pool_difficulty = difficulty > asic_difficulty ? difficulty : asic_difficulty;
         GLOBAL_STATE->transport = session_transport;
         STRATUM_V1_initialize_buffer();
 #if CONFIG_BM1370_FIXED_JOBS
@@ -762,9 +767,12 @@ void stratum_task(void * pvParameters)
 
         char * username = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_user : GLOBAL_STATE->SYSTEM_MODULE.pool_user;
         const bool multipool = mining_pool_is_zpool_sha256(stratum_url);
-        const mining_network_t network = multipool ? MINING_NETWORK_AUTO : mining_network_resolve_pool(
+        // The decoder gets the setting before the address is read: with automatic
+        // selection it can still recognize a Peercoin job for a pool account name.
+        const mining_network_t coin_setting = multipool ? MINING_NETWORK_AUTO : mining_network_pool_default(
             session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_coin : GLOBAL_STATE->SYSTEM_MODULE.pool_coin,
-            username, stratum_url, port);
+            stratum_url, port);
+        const mining_network_t network = multipool ? MINING_NETWORK_AUTO : mining_network_resolve(coin_setting, username);
         const bool decode_coinbase = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_decode_coinbase :
                                                       GLOBAL_STATE->SYSTEM_MODULE.pool_decode_coinbase;
         if (multipool) ESP_LOGI(TAG, "zpool SHA-256 session: chain selection is managed by the pool");
@@ -845,6 +853,9 @@ void stratum_task(void * pvParameters)
                 mining_notify *notification = stratum_api_v1_message.mining_notification;
                 const uint32_t ntime = notification->ntime;
                 const bool clean_jobs = notification->clean_jobs;
+                // mining.set_difficulty applies to the jobs that follow it, so a job
+                // keeps the difficulty in force when it arrived, not when it is used.
+                notification->work_difficulty = GLOBAL_STATE->pool_difficulty;
                 char logged_job_id[33];
                 int64_t invalidate_delay_us = -1;
 #if CONFIG_BM1370_FIXED_JOBS
@@ -861,7 +872,6 @@ void stratum_task(void * pvParameters)
                     }
                     notification->work_epoch = bm1370_jobs_epoch_locked();
                     notification->work_version_mask = GLOBAL_STATE->version_mask;
-                    notification->work_difficulty = GLOBAL_STATE->pool_difficulty;
                     notification->work_extranonce2_len = GLOBAL_STATE->extranonce_2_len;
                     notification->work_extranonce1 = GLOBAL_STATE->extranonce_str ? strdup(GLOBAL_STATE->extranonce_str) : NULL;
                     if (!notification->work_extranonce1 || !notification->job_id ||
@@ -883,7 +893,7 @@ void stratum_task(void * pvParameters)
                 }
                 // Decode before enqueue: the high-priority consumer can free a
                 // notification as soon as the next one arrives.
-                decode_mining_notification(GLOBAL_STATE, notification, username, network, decode_coinbase, multipool);
+                decode_mining_notification(GLOBAL_STATE, notification, username, coin_setting, decode_coinbase, multipool);
                 snprintf(logged_job_id, sizeof(logged_job_id), "%s", notification->job_id ? notification->job_id : "?");
                 queue_enqueue(&GLOBAL_STATE->stratum_queue, notification);
 #if CONFIG_BM1370_FIXED_JOBS
@@ -896,7 +906,6 @@ void stratum_task(void * pvParameters)
             } else if (stratum_api_v1_message.method == MINING_SET_DIFFICULTY) {
                 ESP_LOGI(TAG, "Set pool difficulty: %ld", stratum_api_v1_message.new_difficulty);
                 GLOBAL_STATE->pool_difficulty = stratum_api_v1_message.new_difficulty;
-                GLOBAL_STATE->new_set_mining_difficulty_msg = true;
             } else if (stratum_api_v1_message.method == MINING_SET_VERSION_MASK ||
                     stratum_api_v1_message.method == STRATUM_RESULT_VERSION_MASK) {
                 ESP_LOGI(TAG, "Set version mask: %08lx", stratum_api_v1_message.version_mask);
@@ -946,7 +955,12 @@ void stratum_task(void * pvParameters)
                 if (stratum_api_v1_message.response_success) {
                     ESP_LOGI(TAG, "setup message accepted");
                     if (stratum_api_v1_message.message_id == authorize_message_id) {
-                        if (difficulty > 0) STRATUM_V1_suggest_difficulty(session_transport, 4, difficulty);
+                        if (difficulty > 0) {
+                            // The ASIC only reports nonces at or above its own difficulty:
+                            // a lower pool difficulty would leave paid work unreported.
+                            STRATUM_V1_suggest_difficulty(session_transport, 4,
+                                                          difficulty < asic_difficulty ? asic_difficulty : difficulty);
+                        }
                         if (extranonce_subscribe) STRATUM_V1_extranonce_subscribe(session_transport, 5);
                     }
                 } else {

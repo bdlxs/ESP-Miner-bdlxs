@@ -25,6 +25,11 @@
 
 #define POLL_RATE 1800
 #define SAFE_TEMP 45.0
+// About 5 s of failed fan commands (the fan task retries at full speed meanwhile)
+// before the ASIC is stopped: one I2C error is not a cooling failure.
+#define FAN_FAULT_CYCLES 3
+// Recoveries in a row caused by unreadable sensors before mining stops for good.
+#define SENSOR_RECOVERY_LIMIT 5
 
 static const char * TAG = "power_management";
 
@@ -35,12 +40,18 @@ static float expected_hashrate(GlobalState * GLOBAL_STATE, float frequency)
 
 static uint16_t read_settings(GlobalState *state, float *frequency)
 {
-    const DeviceConfig *device = &state->DEVICE_CONFIG;
+    static asic_settings_source logged = ASIC_SETTINGS_STORED;
     *frequency = nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY);
     uint16_t mv = nvs_config_get_u16(NVS_CONFIG_ASIC_VOLTAGE);
-    if (!asic_frequency_valid(*frequency) || !asic_voltage_valid(device, mv)) {
-        *frequency = device->family.asic.default_frequency_mhz;
-        mv = device->family.asic.default_voltage_mv;
+    const asic_settings_source source = asic_resolve_settings(&state->DEVICE_CONFIG, frequency, &mv);
+    // Called on every poll: log only when the outcome changes.
+    if (source != logged) {
+        logged = source;
+        if (source == ASIC_SETTINGS_DEFAULTS) {
+            ESP_LOGW(TAG, "Stored core voltage is out of range: using defaults %g MHz / %u mV", *frequency, mv);
+        } else if (source == ASIC_SETTINGS_DEFAULT_FREQUENCY) {
+            ESP_LOGW(TAG, "Stored frequency is out of range: using default %g MHz at %u mV", *frequency, mv);
+        }
     }
     return mv;
 }
@@ -71,6 +82,8 @@ void POWER_MANAGEMENT_task(void * pvParameters)
     uint16_t observed_mv = 0;
     float observed_target = 0;
     unsigned sensor_errors = 0;
+    unsigned fan_fault_cycles = 0;
+    unsigned sensor_recoveries = 0;
     vTaskDelay(pdMS_TO_TICKS(500));
 
     while (1) {
@@ -96,14 +109,17 @@ void POWER_MANAGEMENT_task(void * pvParameters)
                  (!isfinite(power_management->chip_temp2_avg) || power_management->chip_temp2_avg < 0))));
         if (missing_temp) power_management->thermal_boost = true;
         sensor_errors = missing_temp ? sensor_errors + 1 : 0;
-        if (!power_management->fan_fault && !overheated &&
+        fan_fault_cycles = power_management->fan_fault ? fan_fault_cycles + 1 : 0;
+        const bool fan_failed = fan_fault_cycles >= FAN_FAULT_CYCLES;
+        if (!fan_failed && !overheated &&
             missing_temp && sensor_errors < 3) {
             vTaskDelay(pdMS_TO_TICKS(500));
             continue;
         }
-        if (missing_temp || power_management->fan_fault || overheated) {
+        if (!missing_temp && GLOBAL_STATE->ASIC_initalized) sensor_recoveries = 0;
+        if (missing_temp || fan_failed || overheated) {
             if (missing_temp) ESP_LOGE(TAG, "Temperature reading unavailable");
-            if (power_management->fan_fault) ESP_LOGE(TAG, "Fan control unavailable");
+            if (fan_failed) ESP_LOGE(TAG, "Fan control unavailable");
             if (overheated && power_management->chip_temp2_avg > 0) {
                 ESP_LOGE(TAG, "OVERHEAT! VR: %fC ASIC1: %fC ASIC2: %fC", power_management->vr_temp, power_management->chip_temp_avg, power_management->chip_temp2_avg);
             } else if (overheated) {
@@ -118,9 +134,14 @@ void POWER_MANAGEMENT_task(void * pvParameters)
             esp_err_t reset = asic_hold_reset_low();
             esp_err_t shutdown = VCORE_set_voltage(GLOBAL_STATE, 0.0f);
             nvs_config_set_bool(NVS_CONFIG_OVERHEAT_MODE, true);
-            ESP_LOGW(TAG, "Entering safe mode due to overheat condition. System operation halted.");
+            ESP_LOGW(TAG, "Entering safe mode: ASIC stopped until temperatures and fan control are back.");
             
-            if (missing_temp || !running || reset != ESP_OK || shutdown != ESP_OK) break;
+            if (!running || reset != ESP_OK || shutdown != ESP_OK) break;
+            // Only a real overheat lowers the stored settings. A fan command or
+            // sensor read failure says nothing about the clocks: resume as before.
+            const bool lower_settings = overheated;
+            if (missing_temp && ++sensor_recoveries > SENSOR_RECOVERY_LIMIT) break;
+            fan_fault_cycles = 0;
             // Note: ASIC temperature readings are invalid when ASIC is powered down (returns -1)
             // For 600-series boards that use ASIC thermal diode, we rely on VR temp and fixed cooling time
             // For boards with EMC internal temp sensor, readings remain valid
@@ -156,25 +177,30 @@ void POWER_MANAGEMENT_task(void * pvParameters)
             }
             ESP_LOGI(TAG, "Temperature normalized after %d cooling cycles. Reinitializing ASIC...", cooling_cycles);
             
-            uint16_t reduced_voltage = fmaxf(asic_min_mv(&GLOBAL_STATE->DEVICE_CONFIG), last_core_voltage - 100);
-            float reduced_asic_frequency = fmaxf(100, power_management->frequency_value - 100);
-            if (reduced_asic_frequency >= power_management->frequency_value) break;
+            uint16_t recovery_voltage = last_core_voltage;
+            float recovery_frequency = power_management->frequency_value;
+            if (lower_settings) {
+                recovery_voltage = fmaxf(asic_min_mv(&GLOBAL_STATE->DEVICE_CONFIG), last_core_voltage - 100);
+                recovery_frequency = fmaxf(100, power_management->frequency_value - 100);
+                if (recovery_frequency >= power_management->frequency_value) break;
 
-            nvs_config_set_u16(NVS_CONFIG_ASIC_VOLTAGE, reduced_voltage);
-            nvs_config_set_float(NVS_CONFIG_ASIC_FREQUENCY, reduced_asic_frequency);
-            
-            if (VCORE_set_voltage(GLOBAL_STATE, reduced_voltage / 1000.0f) != ESP_OK) break;
+                nvs_config_set_u16(NVS_CONFIG_ASIC_VOLTAGE, recovery_voltage);
+                nvs_config_set_float(NVS_CONFIG_ASIC_FREQUENCY, recovery_frequency);
+            }
+
+            if (VCORE_set_voltage(GLOBAL_STATE, recovery_voltage / 1000.0f) != ESP_OK) break;
             vTaskDelay(pdMS_TO_TICKS(500));
-            last_core_voltage = reduced_voltage;
-            power_management->frequency_value = reduced_asic_frequency;
-            power_management->expected_hashrate = expected_hashrate(GLOBAL_STATE, reduced_asic_frequency);
+            last_core_voltage = recovery_voltage;
+            power_management->frequency_value = recovery_frequency;
+            power_management->expected_hashrate = expected_hashrate(GLOBAL_STATE, recovery_frequency);
             uart_flush(UART_NUM_1);
-            if (nvs_config_get_u16(NVS_CONFIG_ASIC_VOLTAGE) != reduced_voltage ||
-                fabsf(nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY) - reduced_asic_frequency) >= 0.001f ||
+            if ((lower_settings && (nvs_config_get_u16(NVS_CONFIG_ASIC_VOLTAGE) != recovery_voltage ||
+                 fabsf(nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY) - recovery_frequency) >= 0.001f)) ||
                 !asic_initialize(GLOBAL_STATE, ASIC_INIT_RECOVERY, 2000)) break;
             nvs_config_set_bool(NVS_CONFIG_OVERHEAT_MODE, false);
             power_management->voltage_ready = true;
             power_management->cooling = false;
+            sensor_errors = 0; // Fresh readings get the same grace as at startup.
             continue;
         }
 

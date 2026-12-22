@@ -103,11 +103,42 @@ static mining_network_t bcmonster_network(const char *host, uint16_t port)
     }
 }
 
+mining_network_t mining_network_pool_default(mining_network_t configured, const char *host, uint16_t port)
+{
+    return configured == MINING_NETWORK_AUTO ? bcmonster_network(host, port) : configured;
+}
+
 mining_network_t mining_network_resolve_pool(mining_network_t configured, const char *user,
                                              const char *host, uint16_t port)
 {
-    if (configured == MINING_NETWORK_AUTO) configured = bcmonster_network(host, port);
-    return mining_network_resolve(configured, user);
+    return mining_network_resolve(mining_network_pool_default(configured, host, port), user);
+}
+
+bool mining_network_user_is_address(const char *user)
+{
+    if (!user) return false;
+    char address[128];
+    size_t length = strcspn(user, ".");
+    if (!length || length >= sizeof(address)) return false;
+    memcpy(address, user, length); address[length] = '\0';
+    uint8_t bytes[25];
+    if (base58_version(address, bytes) >= 0) return true;
+    static const char *const segwit_prefixes[] = {"bc", "tb", "pc", "dgb"};
+    int witness_version;
+    uint8_t program[40];
+    size_t size;
+    for (size_t i = 0; i < sizeof(segwit_prefixes) / sizeof(*segwit_prefixes); i++) {
+        if (segwit_addr_decode(&witness_version, program, &size, segwit_prefixes[i], address)) return true;
+    }
+    for (mining_network_t network = MINING_NETWORK_BITCOIN_CASH; network <= MINING_NETWORK_MAX; network++) {
+        const mining_network_params_t *params = mining_network_params(network);
+        bool script_hash;
+        if (params->cashaddr_prefix &&
+            cashaddr_decode(params->cashaddr_prefix, address, params->cashaddr_extended, &script_hash, program, &size)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void mining_network_normalize_address(mining_network_t network, const char *address,

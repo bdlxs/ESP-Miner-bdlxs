@@ -141,7 +141,27 @@ static void test_peercoin(void) {
     assert(decode(version3, PPC_COINBASE_2, "000000000000", 4, peercoin_user, true, &result) == ESP_OK);
     assert(result.is_peercoin && result.block_height == PPC_HEIGHT && result.total_value_satoshis == PPC_TOTAL);
     free(result.scriptsig);
-    assert(decode(PPC_COINBASE_1, PPC_COINBASE_2, "000000000000", 4, "Pinvalid.worker", true, &result) != ESP_OK);
+    // A pool account name (not an address) under automatic selection still decodes
+    // a Peercoin job: its v1 coinbase serializes nTime after nVersion.
+    assert(decode(PPC_COINBASE_1, PPC_COINBASE_2, "000000000000", 4, "Pinvalid.worker", true, &result) == ESP_OK);
+    assert(result.is_peercoin && result.network == MINING_NETWORK_PEERCOIN && result.block_height == PPC_HEIGHT);
+    assert(result.user_value_satoshis == 0);
+    free(result.scriptsig);
+    // Captured from a merge-mined Peercoin pool (account.worker login, fabe6d6d tag).
+    static const char *dutch1 = "01000000afc6296b010000000000000000000000000000000000000000000000000000000000000000ffffffff570311d90d04afc6296b0afabe6d6da80e39ceb2535d884b92c91c02b3f6fed288138e3ac48b37e1352eee1d57076d0001000000000000";
+    static const char *dutch2 = "b503142f4d696e696e672d44757463682f2d50504c4e530000000001c025270200000000232103cfa7d3e19d5cc5396d4a89f023b5968967bd10cef2aca448ee94b589b18d545cac00000000";
+    for (int outputs = 0; outputs <= 1; outputs++) {
+        assert(decode(dutch1, dutch2, "28000000a8c5", 4, "account.worker1", outputs, &result) == ESP_OK);
+        assert(result.is_peercoin && result.block_height == 907537 && result.total_value_satoshis == 36120000);
+        assert(strstr(result.scriptsig, "/Mining-Dutch/-PPLNS"));
+        free(result.scriptsig);
+    }
+    // A Bitcoin address keeps the Bitcoin layout: no Peercoin retry.
+    assert(decode(dutch1, dutch2, "28000000a8c5", 4, "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4.worker", true, &result) != ESP_OK);
+    // A Bitcoin job with an account name is still decoded as Bitcoin.
+    assert(decode(btc1, btc2, "e9695791", 4, "account.worker1", true, &result) == ESP_OK);
+    assert(!result.is_peercoin && result.network == MINING_NETWORK_BITCOIN && result.block_height == 25096);
+    free(result.scriptsig);
 }
 
 static void test_digibyte(void) {
@@ -232,6 +252,23 @@ static void test_digibyte(void) {
                       DGB_PAYOUT_ADDRESS, true, &result) != ESP_OK);
         free(result.scriptsig);
     }
+}
+
+static void test_account_names(void) {
+    assert(mining_network_user_is_address("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4.worker"));
+    assert(mining_network_user_is_address("31h1vYVSYuKP6AhS86fbRdMw9XHieotbST"));
+    assert(mining_network_user_is_address(peercoin_user));
+    assert(mining_network_user_is_address(DGB_PAYOUT_ADDRESS ".rig"));
+    assert(mining_network_user_is_address("QQS3KAX2G6R0S8HA54JPWELUSNH3DKH7PVU23RZRRU.worker"));
+    assert(mining_network_user_is_address("ecash:qqs3kax2g6r0s8ha54jpwelusnh3dkh7pv989gee9t"));
+    assert(!mining_network_user_is_address("account.worker1"));
+    assert(!mining_network_user_is_address("Pinvalid.worker"));
+    assert(!mining_network_user_is_address(""));
+    assert(!mining_network_user_is_address(NULL));
+    // The pool host decides only for automatic selection; addresses are not read here.
+    assert(mining_network_pool_default(MINING_NETWORK_AUTO, "stratum.bcmonster.com", 1111) == MINING_NETWORK_PEERCOIN);
+    assert(mining_network_pool_default(MINING_NETWORK_AUTO, "europe.mining-dutch.nl", 9996) == MINING_NETWORK_AUTO);
+    assert(mining_network_pool_default(MINING_NETWORK_BITCOIN, "stratum.bcmonster.com", 1111) == MINING_NETWORK_BITCOIN);
 }
 
 static void test_bcmonster_networks(void) {
@@ -392,6 +429,7 @@ int main(void) {
     test_bitcoin();
     test_height_without_chain();
     test_peercoin();
+    test_account_names();
     test_digibyte();
     test_bcmonster_networks();
     test_addresses_and_output_limit();

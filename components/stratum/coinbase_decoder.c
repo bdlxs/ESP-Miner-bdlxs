@@ -413,6 +413,18 @@ esp_err_t coinbase_process_notification(const mining_notify *notification,
 #endif
     esp_err_t status = process_notification(notification, extranonce1, extranonce2_len,
                                             user_address, network, decode_outputs, result);
+    // Automatic selection maps a pool account name (not an address) to Bitcoin.
+    // A Peercoin v1/v2 coinbase, with nTime after nVersion, fails that layout:
+    // retry it as Peercoin. A recognized address keeps its own network.
+    if (status == ESP_ERR_INVALID_ARG && network == MINING_NETWORK_AUTO &&
+        result->network == MINING_NETWORK_BITCOIN && !mining_network_user_is_address(user_address)) {
+        mining_notification_result_t peercoin;
+        if (process_notification(notification, extranonce1, extranonce2_len, user_address,
+                                 MINING_NETWORK_PEERCOIN, decode_outputs, &peercoin) == ESP_OK) {
+            *result = peercoin;
+            status = ESP_OK;
+        }
+    }
 #if CONFIG_COINBASE_PROFILE
     int64_t elapsed = esp_timer_get_time() - started;
 #if CONFIG_COINBASE_RUST

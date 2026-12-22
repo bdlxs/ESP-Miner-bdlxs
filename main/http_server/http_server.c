@@ -574,6 +574,14 @@ bool check_settings_and_update(const cJSON * const root)
             ESP_LOGW(TAG, "Invalid display config: '%s'", item->valuestring);
             result = false;
         }
+        if ((key == NVS_CONFIG_STRATUM_DIFFICULTY || key == NVS_CONFIG_FALLBACK_STRATUM_DIFFICULTY) &&
+            cJSON_IsNumber(item) && item->valueint > 0 &&
+            item->valueint < GLOBAL_STATE->DEVICE_CONFIG.family.asic.difficulty) {
+            // The ASIC never reports nonces below its own difficulty: those shares would be lost.
+            ESP_LOGW(TAG, "Suggested difficulty %d is below the ASIC difficulty %u (0 lets the pool decide)",
+                     item->valueint, (unsigned)GLOBAL_STATE->DEVICE_CONFIG.family.asic.difficulty);
+            result = false;
+        }
         if (key == NVS_CONFIG_ROTATION && item->valueint != 0 && item->valueint != 90 && item->valueint != 180 && item->valueint != 270) {
             ESP_LOGW(TAG, "Invalid display rotation: '%d'", item->valueint);
             result = false;

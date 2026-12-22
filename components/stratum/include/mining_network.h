@@ -31,6 +31,12 @@ const mining_network_params_t *mining_network_params(mining_network_t network);
 mining_network_t mining_network_resolve(mining_network_t configured, const char *user);
 mining_network_t mining_network_resolve_pool(mining_network_t configured, const char *user,
                                              const char *host, uint16_t port);
+// The coin setting once the pool host is considered, before the user's address is
+// read: MINING_NETWORK_AUTO when neither the setting nor the host decides.
+mining_network_t mining_network_pool_default(mining_network_t configured, const char *host, uint16_t port);
+// True when the part of a Stratum user before '.' is a payout address of a
+// supported network, false for a pool account name.
+bool mining_network_user_is_address(const char *user);
 void mining_network_normalize_address(mining_network_t network, const char *address,
                                       char *output, size_t capacity);
 bool mining_pool_is_zpool_sha256(const char *host);

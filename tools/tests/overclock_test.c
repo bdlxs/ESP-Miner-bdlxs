@@ -38,6 +38,22 @@ int main(void)
         assert(!asic_voltage_valid(d, asic_max_mv(d) + 1));
         assert(!asic_voltage_valid(d, 1150.5));
         assert(!asic_voltage_valid(d, NAN));
+
+        // Valid settings are kept as stored.
+        float mhz = 600; uint16_t mv = a->default_voltage_mv + 25;
+        assert(asic_resolve_settings(d, &mhz, &mv) == ASIC_SETTINGS_STORED);
+        assert(mhz == 600 && mv == a->default_voltage_mv + 25);
+        // An out-of-range frequency alone keeps the stored voltage.
+        mhz = 850; mv = a->default_voltage_mv + 25;
+        assert(asic_resolve_settings(d, &mhz, &mv) == ASIC_SETTINGS_DEFAULT_FREQUENCY);
+        assert(mhz == a->default_frequency_mhz && mv == a->default_voltage_mv + 25);
+        // An untrusted voltage resets both: the stored frequency may need it.
+        mhz = 600; mv = asic_max_mv(d) + 100;
+        assert(asic_resolve_settings(d, &mhz, &mv) == ASIC_SETTINGS_DEFAULTS);
+        assert(mhz == a->default_frequency_mhz && mv == a->default_voltage_mv);
+        mhz = NAN; mv = 0;
+        assert(asic_resolve_settings(d, &mhz, &mv) == ASIC_SETTINGS_DEFAULTS);
+        assert(mhz == a->default_frequency_mhz && mv == a->default_voltage_mv);
     }
     uint8_t fb, ref, p1, p2;
     float actual;
