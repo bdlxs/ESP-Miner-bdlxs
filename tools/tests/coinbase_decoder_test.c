@@ -366,6 +366,21 @@ static void test_bdlxs(void) {
         free(result.scriptsig);
     }
 
+    // Real job from the BDLXS node at height 4: BIP34 writes heights 1..16 as OP_1..OP_16.
+    {
+        const char *coinb1 = "01000000010000000000000000000000000000000000000000000000000000000000000000"
+                             "ffffffff1154072f42444c58532f";
+        const char *coinb2 = "ffffffff0100f2052a01000000160014cc9a39e1719a2f6b46f965d0c6aad8c2482c8fd600000000";
+        const char *payout = "bxl1qejdrnct3nghkk3hevhgvd2kccfyzer7k0df65g";
+        snprintf(user, sizeof(user), "%s.bitaxe", payout);
+        assert(decode_network(coinb1, coinb2, "00000002", 4, user, MINING_NETWORK_BDLXS, true, &result) == ESP_OK);
+        assert(result.block_height == 4 && result.output_count == 1);
+        assert(!strcmp(result.outputs[0].address, payout) && result.outputs[0].is_user_output);
+        assert(result.user_value_satoshis == 5000000000ULL);
+        assert(strstr(result.scriptsig, "/BDLXS/"));
+        free(result.scriptsig);
+    }
+
     // A block whose version does not start with bits 001 is invalid ("bad-version").
     assert(mining_network_job_supported(MINING_NETWORK_BDLXS, 0x20000000));
     assert(mining_network_job_supported(MINING_NETWORK_BDLXS, 0x3fffe000));

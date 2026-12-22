@@ -338,10 +338,16 @@ static esp_err_t process_notification(const mining_notify *notification,
     if (part1_len < script_start || part1_len + extra_len > script_end) goto cleanup;
 
     uint8_t height_len = tx[offset++];
-    if (height_len == 0 || height_len > 5 || height_len > script_end - offset ||
-        (tx[offset + height_len - 1] & 0x80)) goto cleanup;
     uint64_t height = 0;
-    for (size_t i = 0; i < height_len; i++) height |= (uint64_t)tx[offset + i] << (8 * i);
+    if (height_len >= 0x51 && height_len <= 0x60) {
+        // BIP34 heights 1..16 are the opcodes OP_1..OP_16 (young chains such as BDLXS).
+        height = height_len - 0x50;
+        height_len = 0;
+    } else {
+        if (height_len == 0 || height_len > 5 || height_len > script_end - offset ||
+            (tx[offset + height_len - 1] & 0x80)) goto cleanup;
+        for (size_t i = 0; i < height_len; i++) height |= (uint64_t)tx[offset + i] << (8 * i);
+    }
     if (height == 0 || height > INT32_MAX || offset + height_len > part1_len) goto cleanup;
     result->block_height = (uint32_t)height;
     size_t tag_start = offset + height_len;
