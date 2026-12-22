@@ -84,6 +84,21 @@ describe('Pool coin selection', () => {
     }
   });
 
+  it('accepts 0 or at least the ASIC difficulty as suggested difficulty', () => {
+    const c = create();
+    for (const pool of ['stratum', 'fallbackStratum']) {
+      const control = c.form.get(pool + 'SuggestedDifficulty')!;
+      for (const value of [0, 256, 65535]) {
+        control.setValue(value);
+        expect(control.valid).toBe(true);
+      }
+      for (const value of [1, 100, 255, -1, 65536, 1000.5]) {
+        control.setValue(value);
+        expect(control.valid).toBe(false);
+      }
+    }
+  });
+
   it('prefills zpool TLS for the selected role and requires a payout wallet before saving', () => {
     const c = create();
     const update = vi.spyOn(service, 'updateSystem');
@@ -94,7 +109,7 @@ describe('Pool coin selection', () => {
     expect(c.form.value).toMatchObject({
       fallbackStratumURL: 'sha256.eu.mine.zpool.ca', fallbackStratumPort: 53333,
       fallbackStratumTLS: 1, fallbackStratumUser: '', fallbackStratumPassword: 'c=BTC',
-      fallbackStratumCoin: 0, fallbackStratumSuggestedDifficulty: 0
+      fallbackStratumCoin: 0, fallbackStratumSuggestedDifficulty: info.fallbackStratumSuggestedDifficulty
     });
     expect(c.form.invalid).toBe(true);
     expect(c.isZpool('fallbackStratum')).toBe(true);
@@ -124,7 +139,8 @@ describe('Pool coin selection', () => {
     expect(c.form.value).toMatchObject({
       fallbackStratumURL: 'stratum.bcmonster.com', fallbackStratumPort: 2224,
       fallbackStratumTLS: 0, fallbackStratumUser: '', fallbackStratumPassword: 'x',
-      fallbackStratumCoin: 7, fallbackStratumDecodeCoinbase: true
+      fallbackStratumCoin: 7, fallbackStratumDecodeCoinbase: true,
+      fallbackStratumSuggestedDifficulty: info.fallbackStratumSuggestedDifficulty
     });
     const saveButton: HTMLButtonElement = fixture.nativeElement.querySelector('button.btn-primary');
     expect(saveButton.disabled).toBe(true);

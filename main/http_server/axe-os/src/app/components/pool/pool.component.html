@@ -101,7 +101,7 @@
                         <div class="pool-field">
                             <label [htmlFor]="pool + 'SuggestedDifficulty'">Suggested difficulty</label>
                             <input pInputText [id]="pool + 'SuggestedDifficulty'" [formControlName]="pool + 'SuggestedDifficulty'" type="number" />
-                            <small class="form-hint">0 uses the pool default.</small>
+                            <small class="form-hint">0 uses the pool default. Otherwise 256 to 65535: the ASIC does not report lower shares.</small>
                         </div>
 
                         <div class="pool-field">
