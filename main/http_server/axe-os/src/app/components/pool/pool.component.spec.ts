@@ -48,11 +48,11 @@ describe('Pool coin selection', () => {
 
   it('rejects fractional and out-of-range coin choices', () => {
     const component = create();
-    for (const value of [-1, 10, 2.5, '4']) {
+    for (const value of [-1, 11, 2.5, '4']) {
       component.form.get('stratumCoin')?.setValue(value);
       expect(component.form.get('stratumCoin')?.invalid).toBe(true);
     }
-    for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       component.form.get('stratumCoin')?.setValue(value);
       expect(component.form.get('stratumCoin')?.valid).toBe(true);
     }
@@ -92,6 +92,17 @@ describe('Pool coin selection', () => {
     expect(c.coinOptions.find(coin => coin.value === 9)?.label).toBe('Litecoin Cash (LCC)');
     expect(c.bcmonsterCoins.some(coin => coin.value === 9)).toBe(false);
     c.form.get('stratumCoin')!.setValue(9);
+    expect(c.form.get('stratumCoin')!.valid).toBe(true);
+  });
+
+  it('offers BDLXS as a coin without a BCMonster preset', () => {
+    const c = create();
+    fixture.detectChanges();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#stratumCoin');
+    expect([...select.options].map(option => option.textContent?.trim())).toContain('BDLXS (BXL)');
+    expect(c.coinOptions.find(coin => coin.value === 10)?.label).toBe('BDLXS (BXL)');
+    expect(c.bcmonsterCoins.some(coin => coin.value === 10)).toBe(false);
+    c.form.get('stratumCoin')!.setValue(10);
     expect(c.form.get('stratumCoin')!.valid).toBe(true);
   });
 

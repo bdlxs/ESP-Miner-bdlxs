@@ -323,6 +323,62 @@ static void test_litecoin_cash(void) {
     assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, UINT32_MAX) == 0x0000ffffu);
 }
 
+// BDLXS (BXL): own SHA-256d chain, ../Jeux/nouvelle-monnaie src/params.rs (base58 53/73,
+// bech32 "bxl", COIN = 10^8). Consensus: version top bits 001, rolling mask 0x1fffe000.
+static void test_bdlxs(void) {
+    const mining_network_params_t *bdl = mining_network_params(MINING_NETWORK_BDLXS);
+    assert(!strcmp(bdl->symbol, "BXL") && !strcmp(bdl->hrp, "bxl") && bdl->decimals == 8);
+    assert(bdl->pubkey_prefix == 53 && bdl->script_prefix == 73 && !bdl->cashaddr_prefix);
+
+    uint8_t hash[20];
+    for (int i = 0; i < 20; i++) hash[i] = (uint8_t)(i * 11 + 3);
+    char p2pkh[64], p2sh[64], bech32[96], hash_hex[41];
+    size_t size = sizeof(p2pkh); assert(b58check_enc(p2pkh, &size, 53, hash, 20) && p2pkh[0] == 'N');
+    size = sizeof(p2sh); assert(b58check_enc(p2sh, &size, 73, hash, 20) && p2sh[0] == 'W');
+    assert(segwit_addr_encode(bech32, "bxl", 0, hash, 20) && !strncmp(bech32, "bxl1q", 5));
+    for (int i = 0; i < 20; i++) sprintf(hash_hex + 2 * i, "%02x", hash[i]);
+
+    char user[128];
+    const char *own[] = {p2pkh, p2sh, bech32};
+    for (size_t i = 0; i < 3; i++) {
+        snprintf(user, sizeof(user), "%s.bitaxe", own[i]);
+        assert(mining_network_resolve(MINING_NETWORK_AUTO, user) == MINING_NETWORK_BDLXS);
+        assert(mining_network_user_is_address(user));
+    }
+
+    const struct { const char *script_format, *address; } outputs[] = {
+        {"76a914%s88ac", p2pkh},
+        {"a914%s87", p2sh},
+        {"0014%s", bech32},
+    };
+    mining_notification_result_t result;
+    for (size_t i = 0; i < sizeof(outputs) / sizeof(*outputs); i++) {
+        char script[64], second[512];
+        snprintf(script, sizeof(script), outputs[i].script_format, hash_hex);
+        snprintf(second, sizeof(second), "072f736c7573682f00000000010100000000000000%02x%s00000000",
+                 (unsigned)(strlen(script) / 2), script);
+        snprintf(user, sizeof(user), "%s.bitaxe", outputs[i].address);
+        assert(decode_network(btc1, second, "e9695791", 4, user,
+                              MINING_NETWORK_BDLXS, true, &result) == ESP_OK);
+        assert(result.network == MINING_NETWORK_BDLXS && !result.is_peercoin);
+        assert(result.output_count == 1 && !strcmp(result.outputs[0].address, outputs[i].address));
+        assert(result.outputs[0].is_user_output && result.user_value_satoshis == 1);
+        free(result.scriptsig);
+    }
+
+    // A block whose version does not start with bits 001 is invalid ("bad-version").
+    assert(mining_network_job_supported(MINING_NETWORK_BDLXS, 0x20000000));
+    assert(mining_network_job_supported(MINING_NETWORK_BDLXS, 0x3fffe000));
+    assert(!mining_network_job_supported(MINING_NETWORK_BDLXS, 0x00000000));
+    assert(!mining_network_job_supported(MINING_NETWORK_BDLXS, 0x40000000));
+    assert(!mining_network_job_supported(MINING_NETWORK_BDLXS, 0x60000000));
+    // The whole BIP-320 range rolls (the BM1370 at full speed); the top bits never do.
+    assert(mining_network_version_mask(MINING_NETWORK_BDLXS, 0x1fffe000) == 0x1fffe000);
+    assert(mining_network_version_mask(MINING_NETWORK_BDLXS, UINT32_MAX) == 0x1fffe000);
+    assert(mining_network_version_mask(MINING_NETWORK_BDLXS, 0x0000e000) == 0x0000e000);
+    assert(mining_network_version_mask(MINING_NETWORK_BDLXS, 0) == 0);
+}
+
 static void test_account_names(void) {
     assert(mining_network_user_is_address("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4.worker"));
     assert(mining_network_user_is_address("31h1vYVSYuKP6AhS86fbRdMw9XHieotbST"));
@@ -500,6 +556,7 @@ int main(void) {
     test_peercoin();
     test_account_names();
     test_litecoin_cash();
+    test_bdlxs();
     test_digibyte();
     test_bcmonster_networks();
     test_addresses_and_output_limit();

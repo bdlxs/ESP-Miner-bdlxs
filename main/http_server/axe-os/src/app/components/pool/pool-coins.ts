@@ -15,6 +15,7 @@ export const BCMONSTER_COINS = [
 // Coins mined elsewhere than BCMonster (no preset port).
 export const OTHER_COINS = [
   {value: 9, label: 'Litecoin Cash (LCC)'},
+  {value: 10, label: 'BDLXS (BXL)'},
 ];
 
 export const POOL_COINS = [{value: 0, label: 'Auto'}, ...BCMONSTER_COINS, ...OTHER_COINS];
