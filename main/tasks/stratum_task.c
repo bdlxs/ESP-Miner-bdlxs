@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include "miner_diagnostics.h"
 #include "esp_log.h"
 #include "system.h"
@@ -840,7 +841,8 @@ void stratum_task(void * pvParameters)
 
             if (stratum_api_v1_message.method == MINING_NOTIFY && stratum_api_v1_message.mining_notification) {
                 if (!mining_network_job_supported(network, stratum_api_v1_message.mining_notification->version)) {
-                    ESP_LOGE(TAG, "Unsupported DigiByte algorithm: select a SHA-256d pool port");
+                    ESP_LOGE(TAG, "Job for another %s algorithm (version %08" PRIx32 "): select a SHA-256d pool port",
+                             mining_network_params(network)->symbol, stratum_api_v1_message.mining_notification->version);
                     STRATUM_V1_free_mining_notify(stratum_api_v1_message.mining_notification);
                     retry_attempts++;
                     stratum_close_connection(GLOBAL_STATE);

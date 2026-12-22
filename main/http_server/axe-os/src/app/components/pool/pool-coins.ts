@@ -12,7 +12,12 @@ export const BCMONSTER_COINS = [
   {value: 8, label: 'Fractal Bitcoin (FB)', poolPort: 5555, soloPort: 5557},
 ];
 
-export const POOL_COINS = [{value: 0, label: 'Auto'}, ...BCMONSTER_COINS];
+// Coins mined elsewhere than BCMonster (no preset port).
+export const OTHER_COINS = [
+  {value: 9, label: 'Litecoin Cash (LCC)'},
+];
+
+export const POOL_COINS = [{value: 0, label: 'Auto'}, ...BCMONSTER_COINS, ...OTHER_COINS];
 
 export function isPoolCoin(value: unknown): value is number {
   return POOL_COINS.some(coin => coin.value === value);

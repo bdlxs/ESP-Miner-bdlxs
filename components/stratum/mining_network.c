@@ -16,6 +16,8 @@ static const mining_network_params_t networks[] = {
     [MINING_NETWORK_BITCOIN_CASH_II] = {"BCH2", NULL, 0, 5, 8, "bitcoincashii", false},
     [MINING_NETWORK_ECASH] = {"XEC", NULL, 0, 5, 2, "ecash", false},
     [MINING_NETWORK_FRACTAL_BITCOIN] = {"FB", "bc", 0, 5, 8, NULL, false},
+    // P2SH also accepts the legacy version 5; COIN is 10^7 (10:1 coinswap).
+    [MINING_NETWORK_LITECOIN_CASH] = {"LCC", "lcc", 28, 50, 7, NULL, false},
 };
 
 static bool address_sha256(void *digest, const void *data, size_t size)
@@ -51,11 +53,13 @@ mining_network_t mining_network_resolve(mining_network_t configured, const char 
     int version = base58_version(address, bytes);
     if (version == 55 || version == 117) return MINING_NETWORK_PEERCOIN;
     if (version == 30 || version == 63) return MINING_NETWORK_DIGIBYTE;
+    if (version == 28 || version == 50) return MINING_NETWORK_LITECOIN_CASH;
     int witness_version;
     uint8_t program[40];
     size_t size;
     if (segwit_addr_decode(&witness_version, program, &size, "dgb", address)) return MINING_NETWORK_DIGIBYTE;
     if (segwit_addr_decode(&witness_version, program, &size, "pc", address)) return MINING_NETWORK_PEERCOIN;
+    if (segwit_addr_decode(&witness_version, program, &size, "lcc", address)) return MINING_NETWORK_LITECOIN_CASH;
     for (mining_network_t network = MINING_NETWORK_BITCOIN_CASH; network <= MINING_NETWORK_MAX; network++) {
         const mining_network_params_t *params = mining_network_params(network);
         bool script_hash;
@@ -123,7 +127,7 @@ bool mining_network_user_is_address(const char *user)
     memcpy(address, user, length); address[length] = '\0';
     uint8_t bytes[25];
     if (base58_version(address, bytes) >= 0) return true;
-    static const char *const segwit_prefixes[] = {"bc", "tb", "pc", "dgb"};
+    static const char *const segwit_prefixes[] = {"bc", "tb", "pc", "dgb", "lcc"};
     int witness_version;
     uint8_t program[40];
     size_t size;
@@ -162,9 +166,12 @@ void mining_network_normalize_address(mining_network_t network, const char *addr
         }
         return;
     }
-    if (network == MINING_NETWORK_DIGIBYTE && base58_version(address, decoded) == 5) {
+    // DigiByte and Litecoin Cash still accept P2SH addresses with Bitcoin's version 5,
+    // but their outputs are displayed with their own script version.
+    if ((network == MINING_NETWORK_DIGIBYTE || network == MINING_NETWORK_LITECOIN_CASH) &&
+        base58_version(address, decoded) == 5) {
         size_t size = capacity;
-        b58check_enc(output, &size, 63, decoded + 1, 20);
+        b58check_enc(output, &size, params->script_prefix, decoded + 1, 20);
         return;
     }
     int version;
@@ -201,13 +208,27 @@ bool mining_pool_is_zpool_sha256(const char *host)
     return true;
 }
 
+// Version bits that select the proof-of-work algorithm. DigiByte: bits 8..11, 2 is
+// SHA256d. Litecoin Cash: bits 16..23 (GetPoWType), 0 is SHA256d and 1 MinotaurX.
+#define DIGIBYTE_ALGO_BITS 0x00000f00u
+#define DIGIBYTE_ALGO_SHA256D 0x00000200u
+#define LITECOIN_CASH_POW_TYPE_BITS 0x00ff0000u
+
 bool mining_network_job_supported(mining_network_t network, uint32_t version)
 {
-    // DigiByte's bits 8..11 select the proof-of-work algorithm: 2 is SHA256d.
-    return network != MINING_NETWORK_DIGIBYTE || (version & 0x00000f00u) == 0x00000200u;
+    switch (network) {
+        case MINING_NETWORK_DIGIBYTE: return (version & DIGIBYTE_ALGO_BITS) == DIGIBYTE_ALGO_SHA256D;
+        case MINING_NETWORK_LITECOIN_CASH: return (version & LITECOIN_CASH_POW_TYPE_BITS) == 0;
+        default: return true;
+    }
 }
 
+// Rolling an algorithm bit would hash the job as another algorithm: every share invalid.
 uint32_t mining_network_version_mask(mining_network_t network, uint32_t mask)
 {
-    return network == MINING_NETWORK_DIGIBYTE ? mask & ~0x00000f00u : mask;
+    switch (network) {
+        case MINING_NETWORK_DIGIBYTE: return mask & ~DIGIBYTE_ALGO_BITS;
+        case MINING_NETWORK_LITECOIN_CASH: return mask & ~LITECOIN_CASH_POW_TYPE_BITS;
+        default: return mask;
+    }
 }

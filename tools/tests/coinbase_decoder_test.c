@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include "coinbase_decoder.h"
 #include "libbase58.h"
+#include "segwit_addr.h"
 #include "utils.h"
 #include "fixture.h"
 
@@ -254,6 +255,67 @@ static void test_digibyte(void) {
     }
 }
 
+// Litecoin Cash: src/chainparams.cpp (base58 28/5/50, bech32 "lcc"), src/amount.h
+// (COIN = 10^7) and src/primitives/block.h (PoW type in nVersion bits 16..23).
+static void test_litecoin_cash(void) {
+    const mining_network_params_t *lcc = mining_network_params(MINING_NETWORK_LITECOIN_CASH);
+    assert(!strcmp(lcc->symbol, "LCC") && !strcmp(lcc->hrp, "lcc") && lcc->decimals == 7);
+    assert(lcc->pubkey_prefix == 28 && lcc->script_prefix == 50 && !lcc->cashaddr_prefix);
+
+    uint8_t hash[20];
+    for (int i = 0; i < 20; i++) hash[i] = (uint8_t)(i * 7 + 1);
+    char p2pkh[64], p2sh[64], legacy_p2sh[64], bech32[96], hash_hex[41];
+    size_t size = sizeof(p2pkh); assert(b58check_enc(p2pkh, &size, 28, hash, 20) && p2pkh[0] == 'C');
+    size = sizeof(p2sh); assert(b58check_enc(p2sh, &size, 50, hash, 20) && p2sh[0] == 'M');
+    size = sizeof(legacy_p2sh); assert(b58check_enc(legacy_p2sh, &size, 5, hash, 20) && legacy_p2sh[0] == '3');
+    assert(segwit_addr_encode(bech32, "lcc", 0, hash, 20) && !strncmp(bech32, "lcc1q", 5));
+    for (int i = 0; i < 20; i++) sprintf(hash_hex + 2 * i, "%02x", hash[i]);
+
+    // Addresses select the network under automatic selection and count as addresses.
+    char user[128];
+    const char *own[] = {p2pkh, p2sh, bech32};
+    for (size_t i = 0; i < 3; i++) {
+        snprintf(user, sizeof(user), "%s.rig", own[i]);
+        assert(mining_network_resolve(MINING_NETWORK_AUTO, user) == MINING_NETWORK_LITECOIN_CASH);
+        assert(mining_network_user_is_address(user));
+    }
+    // Version 5 is shared with Bitcoin: automatic selection keeps Bitcoin.
+    assert(mining_network_resolve(MINING_NETWORK_AUTO, legacy_p2sh) == MINING_NETWORK_BITCOIN);
+
+    // Outputs decode to Litecoin Cash addresses and credit the user, whatever the P2SH form.
+    const struct { const char *script_format, *address, *user; } outputs[] = {
+        {"76a914%s88ac", p2pkh, p2pkh},
+        {"a914%s87", p2sh, p2sh},
+        {"a914%s87", p2sh, legacy_p2sh},
+        {"0014%s", bech32, bech32},
+    };
+    mining_notification_result_t result;
+    for (size_t i = 0; i < sizeof(outputs) / sizeof(*outputs); i++) {
+        char script[64], second[512];
+        snprintf(script, sizeof(script), outputs[i].script_format, hash_hex);
+        snprintf(second, sizeof(second), "072f736c7573682f00000000010100000000000000%02x%s00000000",
+                 (unsigned)(strlen(script) / 2), script);
+        snprintf(user, sizeof(user), "%s.worker", outputs[i].user);
+        assert(decode_network(btc1, second, "e9695791", 4, user,
+                              MINING_NETWORK_LITECOIN_CASH, true, &result) == ESP_OK);
+        assert(result.network == MINING_NETWORK_LITECOIN_CASH && !result.is_peercoin);
+        assert(result.output_count == 1 && !strcmp(result.outputs[0].address, outputs[i].address));
+        assert(result.outputs[0].is_user_output && result.user_value_satoshis == 1);
+        free(result.scriptsig);
+    }
+
+    // Only SHA-256d jobs (PoW type 0) can be mined; MinotaurX (1) and unknown types cannot.
+    assert(mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x20000000));
+    assert(mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x2000e002));
+    for (unsigned type = 1; type < 256; type++)
+        assert(!mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x20000000 | (type << 16)));
+    assert(mining_network_job_supported(MINING_NETWORK_BITCOIN, 0x20010000));
+    // Rolling never touches the PoW type: bits 13..15 and 24..28 of the BIP-320 range remain.
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x1fffe000) == 0x1f00e000);
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, UINT32_MAX) == 0xff00ffffu);
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x00ff0000) == 0);
+}
+
 static void test_account_names(void) {
     assert(mining_network_user_is_address("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4.worker"));
     assert(mining_network_user_is_address("31h1vYVSYuKP6AhS86fbRdMw9XHieotbST"));
@@ -430,6 +492,7 @@ int main(void) {
     test_height_without_chain();
     test_peercoin();
     test_account_names();
+    test_litecoin_cash();
     test_digibyte();
     test_bcmonster_networks();
     test_addresses_and_output_limit();

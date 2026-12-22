@@ -70,6 +70,7 @@
                         <select class="p-inputtext" [id]="pool + 'Coin'" [formControlName]="pool + 'Coin'">
                             <option *ngFor="let coin of coinOptions" [ngValue]="coin.value">{{ coin.label }}</option>
                         </select>
+                        <small class="form-hint">Auto reads the coin from a payout address. With a pool account name, select the coin: DigiByte and Litecoin Cash need it to keep their algorithm bits.</small>
                     </div>
                 </div>
 

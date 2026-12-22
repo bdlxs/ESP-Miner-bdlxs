@@ -48,11 +48,11 @@ describe('Pool coin selection', () => {
 
   it('rejects fractional and out-of-range coin choices', () => {
     const component = create();
-    for (const value of [-1, 9, 2.5, '4']) {
+    for (const value of [-1, 10, 2.5, '4']) {
       component.form.get('stratumCoin')?.setValue(value);
       expect(component.form.get('stratumCoin')?.invalid).toBe(true);
     }
-    for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+    for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       component.form.get('stratumCoin')?.setValue(value);
       expect(component.form.get('stratumCoin')?.valid).toBe(true);
     }
@@ -82,6 +82,17 @@ describe('Pool coin selection', () => {
     } finally {
       localStorage.removeItem(storageKey);
     }
+  });
+
+  it('offers Litecoin Cash as a coin without a BCMonster preset', () => {
+    const c = create();
+    fixture.detectChanges();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#stratumCoin');
+    expect([...select.options].map(option => option.textContent?.trim())).toContain('Litecoin Cash (LCC)');
+    expect(c.coinOptions.find(coin => coin.value === 9)?.label).toBe('Litecoin Cash (LCC)');
+    expect(c.bcmonsterCoins.some(coin => coin.value === 9)).toBe(false);
+    c.form.get('stratumCoin')!.setValue(9);
+    expect(c.form.get('stratumCoin')!.valid).toBe(true);
   });
 
   it('accepts 0 or at least the ASIC difficulty as suggested difficulty', () => {
