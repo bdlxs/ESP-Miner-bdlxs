@@ -212,13 +212,16 @@ bool mining_pool_is_zpool_sha256(const char *host)
 // SHA256d. Litecoin Cash: bits 16..23 (GetPoWType), 0 is SHA256d and 1 MinotaurX.
 #define DIGIBYTE_ALGO_BITS 0x00000f00u
 #define DIGIBYTE_ALGO_SHA256D 0x00000200u
-#define LITECOIN_CASH_POW_TYPE_BITS 0x00ff0000u
+// Since MinotaurX (ContextualCheckBlockHeader): bits 16..23 hold the block type
+// (0 = sha256d) and bits 24..31 must be zero ("old-versionbits"). Only bits 0..15
+// may change: a version outside them makes a found block invalid.
+#define LITECOIN_CASH_FIXED_BITS 0xffff0000u
 
 bool mining_network_job_supported(mining_network_t network, uint32_t version)
 {
     switch (network) {
         case MINING_NETWORK_DIGIBYTE: return (version & DIGIBYTE_ALGO_BITS) == DIGIBYTE_ALGO_SHA256D;
-        case MINING_NETWORK_LITECOIN_CASH: return (version & LITECOIN_CASH_POW_TYPE_BITS) == 0;
+        case MINING_NETWORK_LITECOIN_CASH: return (version & LITECOIN_CASH_FIXED_BITS) == 0;
         default: return true;
     }
 }
@@ -235,10 +238,9 @@ uint32_t mining_network_version_mask(mining_network_t network, uint32_t mask)
 {
     switch (network) {
         case MINING_NETWORK_DIGIBYTE: return mask & ~DIGIBYTE_ALGO_BITS;
-        // Without bits 16..23 the BIP-320 range splits in two. The BM1370 rolls only
-        // the low block of a split mask (measured: 1f00e000 gives bits 13..15 only,
-        // 1f000000 no nonce at all): ask for that block so job timing matches.
-        case MINING_NETWORK_LITECOIN_CASH: return lowest_bit_run(mask & ~LITECOIN_CASH_POW_TYPE_BITS);
+        // Bits 13..15 are all that remains of the BIP-320 range (the BM1370 also rolls
+        // only a block starting at bit 13): keep the low block of what the pool grants.
+        case MINING_NETWORK_LITECOIN_CASH: return lowest_bit_run(mask & ~LITECOIN_CASH_FIXED_BITS);
         default: return mask;
     }
 }

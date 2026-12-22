@@ -305,16 +305,19 @@ static void test_litecoin_cash(void) {
     }
 
     // Only SHA-256d jobs (PoW type 0) can be mined; MinotaurX (1) and unknown types cannot.
-    assert(mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x20000000));
-    assert(mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x2000e002));
+    // Real LCC jobs (thesatoshipool, fenixpool) use version 0: bits 16..31 must stay zero.
+    assert(mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x00000000));
+    assert(mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x0000e002));
     for (unsigned type = 1; type < 256; type++)
-        assert(!mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x20000000 | (type << 16)));
+        assert(!mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, type << 16));
+    assert(!mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x20000000)); // old-versionbits
+    assert(!mining_network_job_supported(MINING_NETWORK_LITECOIN_CASH, 0x01000000));
     assert(mining_network_job_supported(MINING_NETWORK_BITCOIN, 0x20010000));
-    // Rolling never touches the PoW type, and the BM1370 only rolls the low block
-    // of a split mask: keep that block.
+    // Rolling never touches bits 16..31 (block type, zero top byte): bits 13..15 remain.
     assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x1fffe000) == 0x0000e000);
     assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x0000e000) == 0x0000e000);
     assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x0700e000) == 0x0000e000);
+    assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x1f000000) == 0);
     assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0x00ff0000) == 0);
     assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, 0) == 0);
     assert(mining_network_version_mask(MINING_NETWORK_LITECOIN_CASH, UINT32_MAX) == 0x0000ffffu);
