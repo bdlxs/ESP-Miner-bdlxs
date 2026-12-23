@@ -1,6 +1,6 @@
 
 import { CommonModule, HashLocationStrategy, LocationStrategy } from '@angular/common';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { NgModule, provideZoneChangeDetection } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { BrowserModule } from '@angular/platform-browser';
@@ -98,7 +98,7 @@ const components = [
     { provide: LocationStrategy, useClass: HashLocationStrategy },
     DialogService,
     PrimeDialogService,
-    provideHttpClient(),
+    provideHttpClient(withXhr()),
     provideOptimus({ theme: { preset: Aura, options: { darkModeSelector: ".app-dark", cssLayer: false } } })
   ],
   bootstrap: [AppComponent]
