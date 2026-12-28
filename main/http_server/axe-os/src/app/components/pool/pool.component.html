@@ -106,7 +106,7 @@
                         </div>
 
                         <div class="pool-field">
-                            <label [htmlFor]="pool + 'TLS'">TLS</label>
+                            <label [htmlFor]="pool + 'TLS'">Encryption</label>
                             <select class="p-inputtext" [id]="pool + 'TLS'" [formControlName]="pool + 'TLS'">
                                 <option *ngFor="let option of tlsOptions" [ngValue]="option.value">{{ option.label }}</option>
                             </select>
@@ -120,6 +120,16 @@
                                 accept=".pem,.crt,.cer" />
                             <small *ngIf="form.get(pool + 'Cert')?.errors?.['invalidCertificate']" class="text-red-500">
                                 Enter a valid PEM certificate.
+                            </small>
+                        </div>
+
+                        <div *ngIf="form.get(pool + 'TLS')?.value === 3" class="pool-field pool-wide">
+                            <label [htmlFor]="pool + 'Cert'">Stratum V2 pool key</label>
+                            <input pInputText [id]="pool + 'Cert'" [formControlName]="pool + 'Cert'" type="text"
+                                class="text-monospace" autocomplete="off" spellcheck="false" placeholder="9…" />
+                            <small class="form-hint">Given by the pool. A password such as <code>c=BTC,m=PPLNS</code> is sent after the user name.</small>
+                            <small *ngIf="form.get(pool + 'Cert')?.invalid" class="text-red-500">
+                                Enter the pool key: it starts with 9 and has 51 or 52 characters.
                             </small>
                         </div>
 

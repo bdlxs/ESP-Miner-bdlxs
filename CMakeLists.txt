@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 if(NOT DEFINED PROJECT_VER)
-    set(PROJECT_VER "v3.0.6-bdlglua")
+    set(PROJECT_VER "v3.0.6-bdlglua-sv2")
 endif()
 
 # (Not part of the boilerplate)

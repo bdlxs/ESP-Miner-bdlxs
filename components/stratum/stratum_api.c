@@ -13,6 +13,7 @@
 #include "esp_transport_ssl.h"
 #include "esp_transport_tcp.h"
 #include "esp_crt_bundle.h"
+#include "sv2_transport.h"
 #include "utils.h"
 #include "esp_timer.h"
 #include <ctype.h>
@@ -96,6 +97,11 @@ esp_transport_handle_t STRATUM_V1_transport_init(tls_mode tls, char * cert)
         ESP_LOGI(TAG, "TLS disabled, Using TCP transport");
         transport = esp_transport_tcp_init();
     }
+    else if (tls == STRATUM_V2)
+    {
+        ESP_LOGI(TAG, "Using Stratum V2");
+        transport = sv2_transport_init(cert);
+    }
     else{
         // tls_transport
         ESP_LOGI(TAG, "Using TLS transport");
@@ -126,6 +132,11 @@ esp_transport_handle_t STRATUM_V1_transport_init(tls_mode tls, char * cert)
         }
     }
     return transport;
+}
+
+int STRATUM_V1_transport_get_socket(esp_transport_handle_t transport, tls_mode tls)
+{
+    return tls == STRATUM_V2 ? sv2_transport_get_socket(transport) : esp_transport_get_socket(transport);
 }
 
 void STRATUM_V1_initialize_buffer()

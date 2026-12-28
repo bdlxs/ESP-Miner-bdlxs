@@ -36,6 +36,7 @@ typedef enum
     DISABLED = 0,
     BUNDLED_CRT = 1,
     CUSTOM_CRT = 2,
+    STRATUM_V2 = 3, // Encrypted by the protocol itself; the certificate field holds the pool key
 } tls_mode;
 
 static const int  STRATUM_ID_CONFIGURE    = 1;
@@ -81,6 +82,9 @@ typedef struct
 } StratumApiV1Message;
 
 esp_transport_handle_t STRATUM_V1_transport_init(tls_mode tls, char * cert);
+
+// The socket of a transport made above, or -1.
+int STRATUM_V1_transport_get_socket(esp_transport_handle_t transport, tls_mode tls);
 
 void STRATUM_V1_initialize_buffer();
 

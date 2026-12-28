@@ -247,9 +247,9 @@ static esp_err_t resolve_stratum_address(const char *hostname, uint16_t port, st
     return ESP_OK;
 }
 
-static void set_socket_options(esp_transport_handle_t transport)
+static void set_socket_options(esp_transport_handle_t transport, tls_mode tls)
 {
-    int sock = esp_transport_get_socket(transport);
+    int sock = STRATUM_V1_transport_get_socket(transport, tls);
     if (sock >= 0) {
         // Set send and receive timeouts
         if (setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tcp_snd_timeout, sizeof(tcp_snd_timeout)) < 0) {
@@ -477,7 +477,7 @@ void stratum_primary_heartbeat(void * pvParameters)
             continue;
         }
 
-        set_socket_options(transport);
+        set_socket_options(transport, tls);
 
         int send_uid = 1;
         STRATUM_V1_subscribe(transport, send_uid++, GLOBAL_STATE->DEVICE_CONFIG.family.asic.name);
@@ -634,7 +634,7 @@ void stratum_task(void * pvParameters)
     int retry_attempts = 0;
     int retry_critical_attempts = 0;
 
-    xTaskCreateWithCaps(stratum_primary_heartbeat, "stratum primary heartbeat", 8192, pvParameters, 1, NULL, MALLOC_CAP_SPIRAM);
+    xTaskCreateWithCaps(stratum_primary_heartbeat, "stratum primary heartbeat", 12288, pvParameters, 1, NULL, MALLOC_CAP_SPIRAM);
 
     ESP_LOGI(TAG, "Opening connection to pool: %s:%d", stratum_url, port);
     while (1) {
@@ -716,10 +716,10 @@ void stratum_task(void * pvParameters)
             continue;
         }
 
-        set_socket_options(session_transport);
+        set_socket_options(session_transport, tls);
         const bool fixed_session = ASIC_uses_fixed_jobs(GLOBAL_STATE);
         if (fixed_session) {
-            int sock = esp_transport_get_socket(session_transport);
+            int sock = STRATUM_V1_transport_get_socket(session_transport, tls);
             struct timeval short_timeout = {.tv_usec = 250000};
             if (sock >= 0) setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &short_timeout, sizeof(short_timeout));
         }
@@ -732,6 +732,7 @@ void stratum_task(void * pvParameters)
             case DISABLED:     tls_status = ""; break;
             case BUNDLED_CRT:  tls_status = " (TLS)"; break;
             case CUSTOM_CRT:   tls_status = " (TLS Cert)"; break;
+            case STRATUM_V2:   tls_status = " (Stratum V2)"; break;
             default:           tls_status = ""; break;
         }
 

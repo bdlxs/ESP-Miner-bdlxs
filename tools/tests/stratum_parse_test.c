@@ -46,6 +46,9 @@ static void script_writes(int count, const int *caps)
 }
 int esp_transport_destroy(esp_transport_handle_t transport) { return 0; }
 esp_transport_handle_t esp_transport_ssl_init(void) { return NULL; }
+esp_transport_handle_t sv2_transport_init(const char *key) { return NULL; }
+int sv2_transport_get_socket(esp_transport_handle_t transport) { return -1; }
+int esp_transport_get_socket(esp_transport_handle_t transport) { return -1; }
 esp_transport_handle_t esp_transport_tcp_init(void) { return NULL; }
 void esp_transport_ssl_crt_bundle_attach(esp_transport_handle_t transport, void (*attach)(void)) {}
 void esp_transport_ssl_set_cert_data(esp_transport_handle_t transport, const char *cert, int length) {}

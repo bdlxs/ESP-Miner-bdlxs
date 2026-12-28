@@ -26,6 +26,8 @@ void esp_transport_ssl_set_cert_data(esp_transport_handle_t, const char *, int);
     'esp_transport_tcp.h': '#include "esp_transport.h"\nesp_transport_handle_t esp_transport_tcp_init(void);\n',
     'esp_crt_bundle.h': 'void esp_crt_bundle_attach(void);\n',
     'esp_ota_ops.h': '',
+    'sv2_transport.h': '#include "esp_transport.h"\nesp_transport_handle_t sv2_transport_init(const char *);\n'
+                       'int sv2_transport_get_socket(esp_transport_handle_t);\nint esp_transport_get_socket(esp_transport_handle_t);\n',
     'esp_app_desc.h': '#pragma once\ntypedef struct {char version[32];} esp_app_desc_t;\n'
                       'const esp_app_desc_t *esp_app_get_description(void);\n',
     'esp_log.h': '#pragma once\n#define ESP_LOGI(t,...) ((void)(t))\n#define ESP_LOGW(t,...) ((void)(t))\n'

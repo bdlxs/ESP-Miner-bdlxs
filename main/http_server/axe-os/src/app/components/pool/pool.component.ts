@@ -56,8 +56,9 @@ export class PoolComponent implements OnInit {
 
   public tlsOptions: ITlsOption[] = [
     { value: 0, label: 'Off' },
-    { value: 1, label: 'System CA' },
-    { value: 2, label: 'Custom CA' }
+    { value: 1, label: 'TLS, System CA' },
+    { value: 2, label: 'TLS, Custom CA' },
+    { value: 3, label: 'Stratum V2' }
   ];
 
   @Input() uri = '';
@@ -129,6 +130,12 @@ export class PoolComponent implements OnInit {
               certControl?.setValidators([
                 Validators.required,
                 this.pemCertificateValidator()
+              ]);
+            } else if (value === 3) {
+              // Without its key, the pool cannot be told from an impostor.
+              certControl?.setValidators([
+                Validators.required,
+                Validators.pattern(/^9[1-9A-HJ-NP-Za-km-z]{50,51}$/)
               ]);
             } else {
               certControl?.clearValidators();
