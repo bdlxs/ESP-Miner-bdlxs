@@ -27,6 +27,10 @@ static float hashrate_10m[HASHRATE_10M_SIZE];
 static float hashrate_1h_prev;
 static float hashrate_1h[HASHRATE_1H_SIZE];
 
+// Polls without any answer before the displayed hashrate falls to zero.
+#define SILENT_POLLS 3
+static _Atomic uint32_t register_replies;
+
 static const char *TAG = "hashrate_monitor";
 
 static float sum_hashrates(measurement_t * measurement, int asic_count)
@@ -156,6 +160,8 @@ void hashrate_monitor_task(void *pvParameters)
 
     const size_t measurement_count = (size_t)asic_count * (hash_domains + 2);
     TickType_t taskWakeTime = xTaskGetTickCount();
+    uint32_t seen_replies = 0;
+    unsigned silent_polls = 0;
     while (1) {
         if (!GLOBAL_STATE->ASIC_initalized) {
             // A reset ASIC (thermal recovery) restarts its counters from zero: drop the
@@ -168,6 +174,7 @@ void hashrate_monitor_task(void *pvParameters)
             }
             SYSTEM_MODULE->current_hashrate = 0;
             SYSTEM_MODULE->error_percentage = 0;
+            silent_polls = 0;
             vTaskDelayUntil(&taskWakeTime, pdMS_TO_TICKS(POLL_RATE));
             continue;
         }
@@ -175,13 +182,26 @@ void hashrate_monitor_task(void *pvParameters)
 
         vTaskDelay(100 / portTICK_PERIOD_MS);
 
+        // A chip that stopped answering must not keep showing its last hashrate.
+        const uint32_t replies = register_replies;
+        silent_polls = replies == seen_replies ? silent_polls + 1 : 0;
+        seen_replies = replies;
+        const bool silent = silent_polls >= SILENT_POLLS;
+        if (silent) {
+            if (silent_polls == SILENT_POLLS) ESP_LOGE(TAG, "The ASIC no longer answers");
+            for (size_t i = 0; i < measurement_count; i++) {
+                data[i].time_us = 0;
+                data[i].hashrate = 0;
+            }
+        }
+
         float current_hashrate = sum_hashrates(HASHRATE_MONITOR_MODULE->total_measurement, asic_count);
         float error_hashrate = sum_hashrates(HASHRATE_MONITOR_MODULE->error_measurement, asic_count);
 
         SYSTEM_MODULE->current_hashrate = current_hashrate;
         SYSTEM_MODULE->error_percentage = current_hashrate > 0 ? error_hashrate / current_hashrate * 100.f : 0;
 
-        if(current_hashrate > 0.0f) update_hashrate_averages(SYSTEM_MODULE);
+        if (current_hashrate > 0.0f || silent) update_hashrate_averages(SYSTEM_MODULE);
 
         vTaskDelayUntil(&taskWakeTime, POLL_RATE / portTICK_PERIOD_MS);
     }
@@ -197,6 +217,7 @@ void hashrate_monitor_register_read(void *pvParameters, register_type_t register
     int asic_count = GLOBAL_STATE->DEVICE_CONFIG.family.asic_count;
 
     if (!HASHRATE_MONITOR_MODULE->is_initialized) return;
+    register_replies++;
     if (asic_nr >= asic_count) {
         ESP_LOGE(TAG, "Asic nr out of bounds [%d]", asic_nr);
         return;

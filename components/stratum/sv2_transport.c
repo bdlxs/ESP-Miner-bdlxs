@@ -24,7 +24,7 @@
 #include "freertos/task.h"
 #endif
 
-#define MAX_PAYLOAD 16384
+#define MAX_PAYLOAD 65536 // A coinbase that pays hundreds of miners exceeds 16 KiB
 #define MAX_FRAME 700 // Longest message that we send: a user name of 255 bytes and fixed fields
 #define KNOWN_JOBS 32
 #define FUTURE_JOBS 4

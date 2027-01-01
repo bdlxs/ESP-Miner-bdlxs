@@ -19,6 +19,7 @@
 #define EPSILON 0.0001f
 #define POLL_TIME_MS 100
 #define LOG_TIME_MS 2000
+#define RPM_TIME_MS 1000
 
 #define PID_P 3.0
 #define PID_I 0.1
@@ -50,6 +51,7 @@ void FAN_CONTROLLER_task(void * pvParameters)
     float pid_setPoint = nvs_config_get_u16(NVS_CONFIG_TEMP_TARGET);
     uint16_t pid_output_min = UINT16_MAX;
     int log_counter = 0;
+    int rpm_counter = RPM_TIME_MS;
 
     GlobalState * GLOBAL_STATE = (GlobalState *) pvParameters;
 
@@ -111,8 +113,14 @@ void FAN_CONTROLLER_task(void * pvParameters)
             }
         }
 
-        power_management->fan_rpm = Thermal_get_fan_speed(&GLOBAL_STATE->DEVICE_CONFIG);
-        power_management->fan2_rpm = Thermal_get_fan2_speed(&GLOBAL_STATE->DEVICE_CONFIG);
+        // Display only: reading it on every pass kept the I2C bus of the temperature
+        // and voltage sensors busy for nothing.
+        rpm_counter += POLL_TIME_MS;
+        if (rpm_counter >= RPM_TIME_MS) {
+            rpm_counter = 0;
+            power_management->fan_rpm = Thermal_get_fan_speed(&GLOBAL_STATE->DEVICE_CONFIG);
+            power_management->fan2_rpm = Thermal_get_fan2_speed(&GLOBAL_STATE->DEVICE_CONFIG);
+        }
 
         vTaskDelayUntil(&taskWakeTime, POLL_TIME_MS / portTICK_PERIOD_MS);
     }

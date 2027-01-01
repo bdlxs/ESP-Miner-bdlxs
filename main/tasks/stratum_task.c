@@ -389,7 +389,7 @@ static void jobstore_reconnect_test(void *context)
 #endif
 
 #define HEARTBEAT_WAIT_MS 10000
-#define HEARTBEAT_MAX_LINE (64 * 1024)
+#define HEARTBEAT_MAX_LINE (256 * 1024) // As long as the longest line that a session accepts
 
 // The subscribe result also names "mining.notify", so a substring match would
 // succeed before the pool has authorized the worker or sent any job.
@@ -440,7 +440,8 @@ void stratum_primary_heartbeat(void * pvParameters)
 
     while (1)
     {
-        if (GLOBAL_STATE->SYSTEM_MODULE.is_using_fallback == false) {
+        // With the fallback chosen in the settings, the answer would be ignored.
+        if (!GLOBAL_STATE->SYSTEM_MODULE.is_using_fallback || GLOBAL_STATE->SYSTEM_MODULE.use_fallback_stratum) {
             vTaskDelay(10000 / portTICK_PERIOD_MS);
             continue;
         }
@@ -638,10 +639,13 @@ void stratum_task(void * pvParameters)
 
     ESP_LOGI(TAG, "Opening connection to pool: %s:%d", stratum_url, port);
     while (1) {
-        if (!is_wifi_connected()) {
-            ESP_LOGI(TAG, "WiFi disconnected, attempting to reconnect...");
-            vTaskDelay(10000 / portTICK_PERIOD_MS);
-            continue;
+        // Resume as soon as Wi-Fi is back, with an IP address: an attempt before DHCP
+        // ends would count as a pool failure and could switch to the fallback.
+        if (!is_wifi_connected() || !GLOBAL_STATE->SYSTEM_MODULE.is_connected) {
+            ESP_LOGI(TAG, "WiFi disconnected, waiting for it...");
+            do {
+                vTaskDelay(pdMS_TO_TICKS(500));
+            } while (!is_wifi_connected() || !GLOBAL_STATE->SYSTEM_MODULE.is_connected);
         }
 
         if (retry_attempts >= MAX_RETRY_ATTEMPTS)
@@ -689,12 +693,12 @@ void stratum_task(void * pvParameters)
 
         tls = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_tls : GLOBAL_STATE->SYSTEM_MODULE.pool_tls;
         cert = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_cert : GLOBAL_STATE->SYSTEM_MODULE.pool_cert;
-        retry_critical_attempts = 0;
 
         esp_transport_handle_t session_transport = STRATUM_V1_transport_init(tls, cert);
         // Check if transport was initialized
         if(session_transport == NULL) {
             ESP_LOGE(TAG, "Transport initialization failed.");
+            retry_attempts++; // The other pool may not need what is missing here.
             if (++retry_critical_attempts > MAX_CRITICAL_RETRY_ATTEMPTS) {
                 ESP_LOGE(TAG, "Max retry attempts reached, restarting...");
                 esp_restart();
@@ -752,6 +756,10 @@ void stratum_task(void * pvParameters)
 #endif
         stratum_reset_uid(GLOBAL_STATE);
         clean_queue_locked(GLOBAL_STATE, "connect");
+        // The previous pool's version mask must not apply: a pool that refuses version
+        // rolling sends none, and would reject every rolled share.
+        GLOBAL_STATE->version_mask = 0;
+        GLOBAL_STATE->new_stratum_version_rolling_msg = true;
         // Until this pool sends mining.set_difficulty, the previous pool's value must
         // not apply. Assume the difficulty this session suggests (never below what the
         // ASIC reports): a job that arrives first then submits no low-difficulty shares.

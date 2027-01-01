@@ -124,9 +124,9 @@ void statistics_task(void * pvParameters)
         const uint64_t statsFrequency = (uint64_t)configStatsFrequency * 1000;
 
         if (0 != statsFrequency) {
-            const uint64_t waitingTime = statsData.timestamp + statsFrequency - (DEFAULT_POLL_RATE / 2);
-
-            if (currentTime > waitingTime) {
+            // Added on this side: an interval of 1 or 2 s made the unsigned subtraction wrap,
+            // and nothing was ever recorded.
+            if (currentTime + DEFAULT_POLL_RATE / 2 > statsData.timestamp + statsFrequency) {
                 int8_t wifiRSSI = -90;
                 get_wifi_current_rssi(&wifiRSSI);
 

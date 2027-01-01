@@ -95,13 +95,15 @@ uint16_t EMC2103_get_fan_speed(void)
 
     //RPM = (3,932,160 * m)/reading
     //m is the multipler, which is default 2
+    // A glitched read can return 0: dividing by it would reset the miner.
+    if (reading == 0) return 0;
     RPM = 7864320 / reading;
 
     // ESP_LOGI(TAG, "Fan Speed = %d RPM", RPM);
     if (RPM == 82) {
         return 0;
     }
-    return RPM;
+    return RPM > UINT16_MAX ? UINT16_MAX : (uint16_t)RPM;
 }
 
 static float get_external_temp(int i, uint8_t msb_register, uint8_t lsb_register)

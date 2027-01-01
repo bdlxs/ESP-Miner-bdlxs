@@ -64,6 +64,7 @@ static task_result result;
 static int address_interval;
 #if CONFIG_BM1370_FIXED_JOBS
 static uint32_t current_version_mask;
+static uint16_t base_difficulty, chip_difficulty;
 static bool current_version_mask_valid;
 #endif
 
@@ -205,6 +206,9 @@ uint8_t BM1370_init(float frequency, uint16_t asic_count, uint16_t difficulty)
     uint8_t difficulty_mask[6];
     get_difficulty_mask(difficulty, difficulty_mask);
     _send_BM1370((TYPE_CMD | GROUP_ALL | CMD_WRITE), difficulty_mask, 6, BM1370_SERIALTX_DEBUG);    
+#if CONFIG_BM1370_FIXED_JOBS
+    base_difficulty = chip_difficulty = difficulty;
+#endif
 
     //Analog Mux Control -- not sent on S21 Pro?
     // unsigned char init12[11] = {0x55, 0xAA, 0x51, 0x09, 0x00, 0x54, 0x00, 0x00, 0x00, 0x03, 0x1D};
@@ -282,6 +286,24 @@ int BM1370_set_max_baud(void)
 
 static uint8_t id = 0;
 
+#if CONFIG_BM1370_FIXED_JOBS
+// The chip hides nonces below its own difficulty. A pool that asks for less would be paid
+// for only part of the work: follow it down, to about 9 nonces per second at 1.2 TH/s.
+#define MIN_CHIP_DIFFICULTY 32
+
+static void follow_pool_difficulty(uint32_t pool_difficulty)
+{
+    uint16_t wanted = base_difficulty;
+    while (wanted > MIN_CHIP_DIFFICULTY && wanted > pool_difficulty) wanted /= 2;
+    if (wanted == chip_difficulty) return;
+    uint8_t mask[6];
+    get_difficulty_mask(wanted, mask);
+    if (!_send_BM1370(TYPE_CMD | GROUP_ALL | CMD_WRITE, mask, 6, BM1370_SERIALTX_DEBUG)) return;
+    chip_difficulty = wanted;
+    ESP_LOGI(TAG, "Chip difficulty %u (pool %" PRIu32 ")", (unsigned)wanted, pool_difficulty);
+}
+#endif
+
 void BM1370_send_work(void * pvParameters, bm_job * next_bm_job)
 {
 #if CONFIG_BM1370_PROTOCOL_BENCHMARK
@@ -314,6 +336,7 @@ void BM1370_send_work(void * pvParameters, bm_job * next_bm_job)
     }
     if (!current_version_mask_valid || current_version_mask != next_bm_job->version_mask)
         BM1370_set_version_mask(next_bm_job->version_mask);
+    follow_pool_difficulty(next_bm_job->pool_diff);
 #else
     if (GLOBAL_STATE->ASIC_TASK_MODULE.active_jobs[job.job_id] != NULL) {
         free_bm_job(GLOBAL_STATE->ASIC_TASK_MODULE.active_jobs[job.job_id]);

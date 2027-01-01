@@ -82,6 +82,7 @@ static lv_obj_t *identify_image;
 static float current_hashrate;
 static float current_power;
 static uint64_t current_difficulty;
+static bool current_new_block;
 static float current_chip_temp;
 
 #define NOTIFICATION_SHARE_ACCEPTED (1 << 0)
@@ -538,8 +539,10 @@ static void screen_update_cb(lv_timer_t * timer)
     }
     current_hashrate = module->current_hashrate;
 
-    if (current_difficulty != module->best_session_nonce_diff) {
-        if (module->show_new_block) {
+    // Also when a block is found without a new best difficulty, or dismissed in AxeOS.
+    const bool new_block = module->show_new_block;
+    if (current_difficulty != module->best_session_nonce_diff || current_new_block != new_block) {
+        if (new_block) {
             lv_obj_set_width(stats_difficulty_label, LV_HOR_RES);
             lv_label_set_long_mode(stats_difficulty_label, LV_LABEL_LONG_SCROLL_CIRCULAR);
             lv_label_set_text_fmt(stats_difficulty_label, "Best: %s   !!! BLOCK FOUND !!!", module->best_session_diff_string);
@@ -547,6 +550,7 @@ static void screen_update_cb(lv_timer_t * timer)
             lv_label_set_text_fmt(stats_difficulty_label, "Best: %s/%s", module->best_session_diff_string, module->best_diff_string);
         }
         current_difficulty = module->best_session_nonce_diff;
+        current_new_block = new_block;
     }
 
     if (current_chip_temp != power_management->chip_temp_avg) {

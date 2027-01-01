@@ -52,6 +52,10 @@ void create_jobs_task(void *pvParameters)
         if (timeout_ms < 0) timeout_ms = 0;
 
         if (new_mining_notification != NULL) {
+            // After a reconnection or an extranonce change the chip only has dead work:
+            // this job replaces it at once, even without clean_jobs.
+            const bool no_valid_work = current_mining_notification == NULL ||
+                current_mining_notification->work_epoch != new_mining_notification->work_epoch;
             if (current_mining_notification != NULL) {
                 STRATUM_V1_free_mining_notify(current_mining_notification);
             }
@@ -75,7 +79,7 @@ void create_jobs_task(void *pvParameters)
             // extranonce2 0 would redo work already done (duplicate shares). Any
             // value is valid, and the job builder keeps only its low bytes.
 
-            if (!current_mining_notification->clean_jobs) {
+            if (!current_mining_notification->clean_jobs && !no_valid_work) {
                 continue;
             }
         } else {

@@ -71,7 +71,10 @@ void ASIC_result_task(void *pvParameters)
         }
         // check the nonce difficulty
         double nonce_diff = test_nonce_value(active_job, asic_result->nonce, asic_result->rolled_version);
-        if (nonce_diff >= active_job->pool_diff &&
+        // On a young chain the network difficulty can be below the pool's: a nonce that
+        // solves the block is always sent, or the block would be lost.
+        const bool submit = nonce_diff >= active_job->pool_diff || nonce_diff >= networkDifficulty(active_job->target);
+        if (submit &&
             !asic_share_filter_first(&share_filter, asic_result->nonce, asic_result->rolled_version)) {
             // A narrow version mask (0000e000 on some LCC pools) makes the BM1370 report
             // the same nonce again, and a resent job repeats the same work: the pool
@@ -81,7 +84,7 @@ void ASIC_result_task(void *pvParameters)
         }
 
 #if CONFIG_BM1370_FIXED_JOBS
-        if (ASIC_uses_fixed_jobs(GLOBAL_STATE) && nonce_diff >= active_job->pool_diff) {
+        if (ASIC_uses_fixed_jobs(GLOBAL_STATE) && submit) {
             bm1370_jobs_lock();
             int queued = GLOBAL_STATE->transport ? bm1370_jobs_queue_share_locked(
                 &saved, asic_result->nonce, mining_submit_version_bits(active_job, asic_result->rolled_version)) : 0;
@@ -100,7 +103,7 @@ void ASIC_result_task(void *pvParameters)
                  active_job->jobid, asic_result->asic_nr, asic_result->rolled_version,
                  asic_result->nonce, nonce_diff, active_job->pool_diff);
 
-        if (!ASIC_uses_fixed_jobs(GLOBAL_STATE) && nonce_diff >= active_job->pool_diff)
+        if (!ASIC_uses_fixed_jobs(GLOBAL_STATE) && submit)
         {
             char * user = GLOBAL_STATE->SYSTEM_MODULE.is_using_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_user : GLOBAL_STATE->SYSTEM_MODULE.pool_user;
             char logged_job_id[33];

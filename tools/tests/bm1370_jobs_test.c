@@ -11,6 +11,9 @@
 #include "bm1370_protocol.h"
 #include "global_state.h"
 #include "utils.h"
+#include "crc.h"
+#include "frequency_transition_bmXX.h"
+#include "asic_common.h"
 
 // Execute the real static generator; unused RTOS task entry is discarded by ld.
 #include "../../main/tasks/create_jobs_task.c"
@@ -62,11 +65,31 @@ char *__wrap_strdup(const char *value) {
 }
 
 static unsigned sends;
-static unsigned mask_commands;
+static unsigned mask_commands, ticket_commands;
+static uint32_t chip_mask;
+static bool initializing;
+static int chip_replies;
+int16_t SERIAL_rx(uint8_t *buffer, uint16_t size, uint16_t timeout) {
+    (void)timeout;
+    if (!chip_replies) return 0;
+    chip_replies--;
+    memcpy(buffer, (uint8_t[11]){0xaa, 0x55, 0x13, 0x70}, size);
+    while (crc5(buffer + 2, size - 2)) buffer[10]++;
+    return size;
+}
+bool do_frequency_transition(float target, set_hash_frequency_fn program) { (void)target; (void)program; return true; }
 static BM1370_job last_wire;
 int SERIAL_send(uint8_t *frame, int length, bool debug) {
     (void)debug;
     assert(frame[0] == 0x55 && frame[1] == 0xaa);
+    if (initializing && frame[2] != 0x21 && frame[5] != 0x14) return length;
+    if (frame[2] == 0x51 && frame[5] == 0x14) { // Ticket mask: difficulty - 1, bits reversed in each byte
+        uint32_t mask = 0;
+        for (int i = 6; i < 10; i++) mask = mask << 8 | _reverse_bits(frame[i]);
+        chip_mask = mask;
+        ticket_commands++;
+        return length;
+    }
     if (frame[2] == 0x51) {
         assert(length == 11 && frame[5] == 0xa4);
         mask_commands++;
@@ -374,6 +397,29 @@ static void previous_block_hash_display(void) {
     assert(!mining_prevhash_to_display("Gcdaec9e66c21fa4925413f05820e1a74f854184e3c8d46f0000000900000000", hash));
 }
 
+// The chip follows a pool below its own difficulty, and comes back.
+static void pool_difficulty_reaches_the_chip(void) {
+    initializing = true;
+    chip_replies = 1;
+    assert(BM1370_init(525, 1, 256) == 1);
+    initializing = false;
+    assert(ticket_commands == 1 && chip_mask == 255);
+    notification.work_epoch = epoch();
+    static const struct { uint32_t pool, chip; } steps[] = {
+        {2048, 256}, {256, 256}, {255, 128}, {100, 64}, {64, 64}, {33, 32}, {1, 32}, {UINT32_MAX, 256}, {1000, 256},
+    };
+    uint32_t previous = 256;
+    for (size_t i = 0; i < sizeof(steps) / sizeof(*steps); i++) {
+        const unsigned before = ticket_commands;
+        notification.work_difficulty = steps[i].pool;
+        generate_work_impl(&state, &notification, i, 0);
+        generate_work_impl(&state, &notification, i + 100, 0);
+        assert(chip_mask == steps[i].chip - 1);
+        assert(ticket_commands - before == (steps[i].chip != previous)); // Sent on a change only
+        previous = steps[i].chip;
+    }
+}
+
 int main(void) {
     previous_block_hash_display();
     zpool_handshake();
@@ -416,6 +462,7 @@ int main(void) {
     share_queue_lifetime();
     bounds_and_atomic_failure();
     concurrency();
+    pool_difficulty_reaches_the_chip();
     free(notification.work_template);
-    puts("PASS: allocation-free job generation/UART; nonce parity; job changes; clean/reconnect epochs; capacities; 30k concurrent publications/reads and 1000 resets");
+    puts("PASS: allocation-free job generation/UART; nonce parity; job changes; clean/reconnect epochs; capacities; 30k concurrent publications/reads and 1000 resets; chip difficulty");
 }

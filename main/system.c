@@ -210,8 +210,10 @@ void SYSTEM_notify_new_ntime(GlobalState * GLOBAL_STATE, uint32_t ntime)
 {
     SystemModule * module = &GLOBAL_STATE->SYSTEM_MODULE;
 
-    // Hourly clock sync
-    if (module->lastClockSync + (60 * 60) > ntime) {
+    // Hourly clock sync. In both directions: after one job with a time far in the future
+    // the clock would otherwise stay wrong, and TLS certificates with it.
+    const uint32_t last = module->lastClockSync;
+    if ((ntime > last ? ntime - last : last - ntime) < 60 * 60) {
         return;
     }
     ESP_LOGI(TAG, "Syncing clock");
