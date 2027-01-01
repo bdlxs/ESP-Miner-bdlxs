@@ -157,4 +157,7 @@ def main(gateway):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) < 2:
+        print('SKIPPED: needs the bdl-sv2 server, given as an argument')
+        sys.exit(0)
     main(sys.argv[1])

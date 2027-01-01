@@ -147,17 +147,3 @@ jobs:
             build/ota_data_initial.bin
             build/bootloader/bootloader.bin
             build/partition_table/partition-table.bin
-
-      - name: Upload firmware (Forgejo)
-        if: github.server_url != 'https://github.com'
-        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
-        with:
-          name: firmware
-          if-no-files-found: error
-          path: |
-            build/esp-miner.bin
-            build/esp-miner.elf
-            build/www.bin
-            build/ota_data_initial.bin
-            build/bootloader/bootloader.bin
-            build/partition_table/partition-table.bin

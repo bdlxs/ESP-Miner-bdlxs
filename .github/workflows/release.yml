@@ -36,13 +36,6 @@ jobs:
           name: firmware
           path: build
 
-      - name: Download firmware (Forgejo)
-        if: github.server_url != 'https://github.com'
-        uses: https://code.forgejo.org/forgejo/download-artifact@v4
-        with:
-          name: firmware
-          path: build
-
       # Same versions as ESP-IDF 6.1. A virtual environment works on both forges:
       # Forgejo runners use Debian images, for which setup-python has no build and whose
       # system Python refuses pip install (PEP 668).
@@ -81,44 +74,9 @@ jobs:
           if-no-files-found: error
           path: release/*.bin
 
-      - name: Upload artifact (manual run, Forgejo)
-        if: github.event_name != 'release' && github.server_url != 'https://github.com'
-        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
-        with:
-          name: release-assets
-          if-no-files-found: error
-          path: release/*.bin
-
       - name: Upload to the release
         if: github.event_name == 'release' && github.server_url == 'https://github.com'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "${TAG}" release/*.bin --clobber
-
-      # Forgejo has no gh: same upload through its API, replacing assets of the same
-      # name like --clobber. Outside pull requests the automatic token can write.
-      - name: Upload to the release (Forgejo)
-        if: github.event_name == 'release' && github.server_url != 'https://github.com'
-        env:
-          TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          repo_api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
-          auth="Authorization: token ${TOKEN}"
-          release_id="$(curl -fsS -H "${auth}" "${repo_api}/releases/tags/${TAG}" \
-            | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')"
-          assets="${repo_api}/releases/${release_id}/assets"
-          existing="$(curl -fsS -H "${auth}" "${assets}")"
-          for file in release/*.bin; do
-            name="${file##*/}"
-            old_id="$(printf '%s' "${existing}" | python3 -c '
-          import json, sys
-          print(next((str(a["id"]) for a in json.load(sys.stdin) if a["name"] == sys.argv[1]), ""))
-          ' "${name}")"
-            if [ -n "${old_id}" ]; then
-              curl -fsS -X DELETE -H "${auth}" "${assets}/${old_id}"
-            fi
-            curl -fsS -H "${auth}" -F "attachment=@${file}" "${assets}?name=${name}" > /dev/null
-            echo "Uploaded ${name}"
-          done
