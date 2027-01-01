@@ -25,6 +25,7 @@ typedef void *esp_transport_handle_t;
 int esp_transport_read(esp_transport_handle_t, char *, int, int);
 int esp_transport_write(esp_transport_handle_t, const char *, int, int);
 int esp_transport_destroy(esp_transport_handle_t);
+int esp_transport_get_socket(esp_transport_handle_t);
 #define ERR_TCP_TRANSPORT_NO_MEM -2
 #define ERR_TCP_TRANSPORT_CONNECTION_FAILED -3
 #define ERR_TCP_TRANSPORT_CONNECTION_CLOSED_BY_FIN -4
