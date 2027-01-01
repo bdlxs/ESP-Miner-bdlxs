@@ -149,10 +149,13 @@ static void event_handler(void * arg, esp_event_base_t event_base, int32_t event
     if (event_base == WIFI_EVENT)
     {
         if (event_id == WIFI_EVENT_SCAN_DONE) {
-            esp_wifi_scan_get_ap_num(&ap_number);
+            // In: capacity of ap_info. Out: records copied. Passing the number of networks
+            // found instead would write past ap_info with more than MAX_AP_COUNT around.
+            ap_number = MAX_AP_COUNT;
             ESP_LOGI(TAG, "Wi-Fi Scan Done");
             if (esp_wifi_scan_get_ap_records(&ap_number, ap_info) != ESP_OK) {
                 ESP_LOGI(TAG, "Failed esp_wifi_scan_get_ap_records");
+                ap_number = 0;
             }
             is_scanning = false;
         }
@@ -200,8 +203,8 @@ static void event_handler(void * arg, esp_event_base_t event_base, int32_t event
             snprintf(GLOBAL_STATE->SYSTEM_MODULE.wifi_status, sizeof(GLOBAL_STATE->SYSTEM_MODULE.wifi_status), "%s (Error %d, retry #%d)", get_wifi_reason_string(event->reason), event->reason, s_retry_num);
             ESP_LOGI(TAG, "Wi-Fi status: %s", GLOBAL_STATE->SYSTEM_MODULE.wifi_status);
 
-            // Wait a little
-            vTaskDelay(5000 / portTICK_PERIOD_MS);
+            // A short drop usually reconnects at once: only slow down repeated failures.
+            vTaskDelay(pdMS_TO_TICKS(s_retry_num == 0 ? 500 : 5000));
 
             s_retry_num++;
             ESP_LOGI(TAG, "Retrying Wi-Fi connection...");
@@ -238,8 +241,8 @@ static void event_handler(void * arg, esp_event_base_t event_base, int32_t event
         ESP_LOGI(TAG, "IPv4 Address: %s", GLOBAL_STATE->SYSTEM_MODULE.ip_addr_str);
         s_retry_num = 0;
 
-        xTimerStop(ip_acquire_timer, 0);
-            if (ip_acquire_timer != NULL) {
+        if (ip_acquire_timer != NULL) {
+            xTimerStop(ip_acquire_timer, 0);
         }
 
         GLOBAL_STATE->SYSTEM_MODULE.is_connected = true;

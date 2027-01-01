@@ -70,6 +70,7 @@
                         <select class="p-inputtext" [id]="pool + 'Coin'" [formControlName]="pool + 'Coin'">
                             <option *ngFor="let coin of coinOptions" [ngValue]="coin.value">{{ coin.label }}</option>
                         </select>
+                        <small class="form-hint">Auto reads the coin from a payout address. With a pool account name, select the coin: DigiByte and Litecoin Cash need it to keep their algorithm bits.</small>
                     </div>
                 </div>
 
@@ -101,11 +102,11 @@
                         <div class="pool-field">
                             <label [htmlFor]="pool + 'SuggestedDifficulty'">Suggested difficulty</label>
                             <input pInputText [id]="pool + 'SuggestedDifficulty'" [formControlName]="pool + 'SuggestedDifficulty'" type="number" />
-                            <small class="form-hint">0 uses the pool default.</small>
+                            <small class="form-hint">0 uses the pool default. Otherwise 256 to 65535: the ASIC does not report lower shares.</small>
                         </div>
 
                         <div class="pool-field">
-                            <label [htmlFor]="pool + 'TLS'">TLS</label>
+                            <label [htmlFor]="pool + 'TLS'">Encryption</label>
                             <select class="p-inputtext" [id]="pool + 'TLS'" [formControlName]="pool + 'TLS'">
                                 <option *ngFor="let option of tlsOptions" [ngValue]="option.value">{{ option.label }}</option>
                             </select>
@@ -119,6 +120,16 @@
                                 accept=".pem,.crt,.cer" />
                             <small *ngIf="form.get(pool + 'Cert')?.errors?.['invalidCertificate']" class="text-red-500">
                                 Enter a valid PEM certificate.
+                            </small>
+                        </div>
+
+                        <div *ngIf="form.get(pool + 'TLS')?.value === 3" class="pool-field pool-wide">
+                            <label [htmlFor]="pool + 'Cert'">Stratum V2 pool key</label>
+                            <input pInputText [id]="pool + 'Cert'" [formControlName]="pool + 'Cert'" type="text"
+                                class="text-monospace" autocomplete="off" spellcheck="false" placeholder="9…" />
+                            <small class="form-hint">Given by the pool. A password such as <code>c=BTC,m=PPLNS</code> is sent after the user name.</small>
+                            <small *ngIf="form.get(pool + 'Cert')?.invalid" class="text-red-500">
+                                Enter the pool key: it starts with 9 and has 51 or 52 characters.
                             </small>
                         </div>
 

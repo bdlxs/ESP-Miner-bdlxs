@@ -70,15 +70,18 @@ struct dns_server_handle
     Parse the name from the packet from the DNS name format to a regular .-seperated name
     returns the pointer to the next part of the packet
 */
-static char * parse_dns_name(char * raw_name, char * parsed_name, size_t parsed_name_max_len)
+static char * parse_dns_name(char * raw_name, const char * end, char * parsed_name, size_t parsed_name_max_len)
 {
 
     char * label = raw_name;
     char * name_itr = parsed_name;
-    int name_len = 0;
+    size_t name_len = 0;
 
     do {
-        int sub_name_len = *label;
+        // Anyone near the access point can send this: stay inside the packet.
+        if (label >= end) return NULL;
+        size_t sub_name_len = (uint8_t) *label;
+        if (sub_name_len > 63 || sub_name_len + 1 >= (size_t) (end - label)) return NULL;
         // (len + 1) since we are adding  a '.'
         name_len += (sub_name_len + 1);
         if (name_len > parsed_name_max_len) {
@@ -138,9 +141,9 @@ static int parse_dns_request(char * req, size_t req_len, char * dns_reply, size_
 
     // Respond to all questions based on configured rules
     for (int qd_i = 0; qd_i < qd_count; qd_i++) {
-        char * name_end_ptr = parse_dns_name(cur_qd_ptr, name, sizeof(name));
-        if (name_end_ptr == NULL) {
-            ESP_LOGE(TAG, "Failed to parse DNS question: %s", cur_qd_ptr);
+        char * name_end_ptr = parse_dns_name(cur_qd_ptr, dns_reply + req_len, name, sizeof(name));
+        if (name_end_ptr == NULL || name_end_ptr + sizeof(dns_question_t) > dns_reply + req_len) {
+            ESP_LOGE(TAG, "Failed to parse DNS question");
             return -1;
         }
 

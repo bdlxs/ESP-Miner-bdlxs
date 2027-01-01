@@ -10,6 +10,14 @@ import { ToastrService } from '@openng/ngx-toastr';
 import { LoadingService } from 'src/app/services/loading.service';
 import { SystemApiService } from 'src/app/services/system.service';
 
+// The ASIC only reports nonces at or above this difficulty (firmware ASIC config):
+// a lower pool difficulty would leave paid shares unreported. 0 lets the pool decide.
+const ASIC_DIFFICULTY = 256;
+const suggestedDifficulty: ValidatorFn = ({value}: AbstractControl): ValidationErrors | null =>
+  value === null || value === '' ||
+  (Number.isInteger(value) && (value === 0 || (value >= ASIC_DIFFICULTY && value <= 65535)))
+    ? null : {suggestedDifficulty: true};
+
 type PoolType = 'stratum' | 'fallbackStratum';
 type PoolPreset = Pick<PoolSettings, 'URL' | 'Port' | 'Coin' | 'TLS' | 'DecodeCoinbase'> & {Password: string};
 
@@ -48,8 +56,9 @@ export class PoolComponent implements OnInit {
 
   public tlsOptions: ITlsOption[] = [
     { value: 0, label: 'Off' },
-    { value: 1, label: 'System CA' },
-    { value: 2, label: 'Custom CA' }
+    { value: 1, label: 'TLS, System CA' },
+    { value: 2, label: 'TLS, Custom CA' },
+    { value: 3, label: 'Stratum V2' }
   ];
 
   @Input() uri = '';
@@ -88,7 +97,7 @@ export class PoolComponent implements OnInit {
             Validators.max(65535)
           ]],
           stratumExtranonceSubscribe: [info.stratumExtranonceSubscribe == true, [Validators.required]],
-          stratumSuggestedDifficulty: [info.stratumSuggestedDifficulty, [Validators.required]],
+          stratumSuggestedDifficulty: [info.stratumSuggestedDifficulty, [Validators.required, suggestedDifficulty]],
           stratumUser: [info.stratumUser, [Validators.required]],
           stratumCoin: [info.stratumCoin ?? 0, [poolCoinValidator]],
           stratumPassword: ['*****', [Validators.required]],
@@ -105,7 +114,7 @@ export class PoolComponent implements OnInit {
             Validators.max(65535)
           ]],
           fallbackStratumExtranonceSubscribe: [info.fallbackStratumExtranonceSubscribe == true, [Validators.required]],
-          fallbackStratumSuggestedDifficulty: [info.fallbackStratumSuggestedDifficulty, [Validators.required]],
+          fallbackStratumSuggestedDifficulty: [info.fallbackStratumSuggestedDifficulty, [Validators.required, suggestedDifficulty]],
           fallbackStratumTLS: [info.fallbackStratumTLS || 0],
           fallbackStratumCert: [info.fallbackStratumCert],
           fallbackStratumDecodeCoinbase: [info.fallbackStratumDecodeCoinbase == true, [Validators.required]],
@@ -121,6 +130,12 @@ export class PoolComponent implements OnInit {
               certControl?.setValidators([
                 Validators.required,
                 this.pemCertificateValidator()
+              ]);
+            } else if (value === 3) {
+              // Without its key, the pool cannot be told from an impostor.
+              certControl?.setValidators([
+                Validators.required,
+                Validators.pattern(/^9[1-9A-HJ-NP-Za-km-z]{50,51}$/)
               ]);
             } else {
               certControl?.clearValidators();
@@ -183,7 +198,8 @@ export class PoolComponent implements OnInit {
       ...Object.fromEntries(Object.entries(preset).map(([key, value]) => [pool + key, value])),
       [pool + 'User']: '',
       [pool + 'Cert']: '',
-      [pool + 'SuggestedDifficulty']: 0,
+      // The suggested difficulty is kept: 0 would skip mining.suggest_difficulty
+      // and leave the pool's vardiff to climb from its own minimum.
       [pool + 'ExtranonceSubscribe']: false,
     });
     this.showPassword[pool] = false;

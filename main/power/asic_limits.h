@@ -28,3 +28,27 @@ static inline bool asic_frequency_valid(double mhz)
 {
     return isfinite(mhz) && mhz >= 100 && mhz <= 800;
 }
+
+typedef enum {
+    ASIC_SETTINGS_STORED,
+    ASIC_SETTINGS_DEFAULT_FREQUENCY,
+    ASIC_SETTINGS_DEFAULTS,
+} asic_settings_source;
+
+// Replaces stored settings that are outside the limits. A bad frequency alone keeps
+// the stored voltage. An untrusted voltage resets both: the stored frequency may
+// depend on it to run stably.
+static inline asic_settings_source asic_resolve_settings(const DeviceConfig *device, float *mhz, uint16_t *mv)
+{
+    const AsicConfig *asic = &device->family.asic;
+    if (!asic_voltage_valid(device, *mv)) {
+        *mhz = asic->default_frequency_mhz;
+        *mv = asic->default_voltage_mv;
+        return ASIC_SETTINGS_DEFAULTS;
+    }
+    if (!asic_frequency_valid(*mhz)) {
+        *mhz = asic->default_frequency_mhz;
+        return ASIC_SETTINGS_DEFAULT_FREQUENCY;
+    }
+    return ASIC_SETTINGS_STORED;
+}

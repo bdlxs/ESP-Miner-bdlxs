@@ -1,3 +1,4 @@
+#include "asic_work.h"
 #include <string.h>
 
 #include <esp_log.h>
@@ -109,12 +110,15 @@ bool ASIC_set_frequency(GlobalState * GLOBAL_STATE, float frequency)
         case BM1368:
             return do_frequency_transition(frequency, BM1368_send_hash_frequency);
         case BM1370:
-            return do_frequency_transition(frequency, BM1370_send_hash_frequency);
+            if (!do_frequency_transition(frequency, BM1370_send_hash_frequency)) return false;
+            // The nonce sweep length depends on the clock: keep register 0x10 in step.
+            BM1370_set_nonce_space(frequency, GLOBAL_STATE->DEVICE_CONFIG.family.asic_count);
+            return true;
     }
     return false;
 }
 
-double ASIC_get_asic_job_frequency_ms(GlobalState * GLOBAL_STATE)
+double ASIC_get_asic_job_frequency_ms(GlobalState * GLOBAL_STATE, uint32_t version_mask)
 {
     switch (GLOBAL_STATE->DEVICE_CONFIG.family.asic.id) {
         case BM1397:
@@ -123,8 +127,17 @@ double ASIC_get_asic_job_frequency_ms(GlobalState * GLOBAL_STATE)
         case BM1366:
             return 2000 / GLOBAL_STATE->DEVICE_CONFIG.family.asic_count;
         case BM1368:
-        case BM1370:
             return 500 / GLOBAL_STATE->DEVICE_CONFIG.family.asic_count;
+        case BM1370: {
+            // A narrow version mask (0000e000 on some LCC pools) leaves about 53 ms of
+            // work per job: send the next one before the chip runs dry.
+            const double base = 500.0 / GLOBAL_STATE->DEVICE_CONFIG.family.asic_count;
+            const double sweep = asic_job_timeout_ms(GLOBAL_STATE->POWER_MANAGEMENT_MODULE.frequency_value,
+                                                     GLOBAL_STATE->DEVICE_CONFIG.family.asic_count,
+                                                     GLOBAL_STATE->DEVICE_CONFIG.family.asic.small_core_count,
+                                                     GLOBAL_STATE->DEVICE_CONFIG.family.asic.core_count, version_mask);
+            return sweep >= 10 && sweep < base ? sweep : base;
+        }
     }
     return 500;
 }

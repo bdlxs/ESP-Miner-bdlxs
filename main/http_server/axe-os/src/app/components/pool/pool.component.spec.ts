@@ -48,11 +48,11 @@ describe('Pool coin selection', () => {
 
   it('rejects fractional and out-of-range coin choices', () => {
     const component = create();
-    for (const value of [-1, 9, 2.5, '4']) {
+    for (const value of [-1, 11, 2.5, '4']) {
       component.form.get('stratumCoin')?.setValue(value);
       expect(component.form.get('stratumCoin')?.invalid).toBe(true);
     }
-    for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+    for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       component.form.get('stratumCoin')?.setValue(value);
       expect(component.form.get('stratumCoin')?.valid).toBe(true);
     }
@@ -84,6 +84,43 @@ describe('Pool coin selection', () => {
     }
   });
 
+  it('offers Litecoin Cash as a coin without a BCMonster preset', () => {
+    const c = create();
+    fixture.detectChanges();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#stratumCoin');
+    expect([...select.options].map(option => option.textContent?.trim())).toContain('Litecoin Cash (LCC)');
+    expect(c.coinOptions.find(coin => coin.value === 9)?.label).toBe('Litecoin Cash (LCC)');
+    expect(c.bcmonsterCoins.some(coin => coin.value === 9)).toBe(false);
+    c.form.get('stratumCoin')!.setValue(9);
+    expect(c.form.get('stratumCoin')!.valid).toBe(true);
+  });
+
+  it('offers BDLXS as a coin without a BCMonster preset', () => {
+    const c = create();
+    fixture.detectChanges();
+    const select: HTMLSelectElement = fixture.nativeElement.querySelector('#stratumCoin');
+    expect([...select.options].map(option => option.textContent?.trim())).toContain('BDLXS (BXL)');
+    expect(c.coinOptions.find(coin => coin.value === 10)?.label).toBe('BDLXS (BXL)');
+    expect(c.bcmonsterCoins.some(coin => coin.value === 10)).toBe(false);
+    c.form.get('stratumCoin')!.setValue(10);
+    expect(c.form.get('stratumCoin')!.valid).toBe(true);
+  });
+
+  it('accepts 0 or at least the ASIC difficulty as suggested difficulty', () => {
+    const c = create();
+    for (const pool of ['stratum', 'fallbackStratum']) {
+      const control = c.form.get(pool + 'SuggestedDifficulty')!;
+      for (const value of [0, 256, 65535]) {
+        control.setValue(value);
+        expect(control.valid).toBe(true);
+      }
+      for (const value of [1, 100, 255, -1, 65536, 1000.5]) {
+        control.setValue(value);
+        expect(control.valid).toBe(false);
+      }
+    }
+  });
+
   it('prefills zpool TLS for the selected role and requires a payout wallet before saving', () => {
     const c = create();
     const update = vi.spyOn(service, 'updateSystem');
@@ -94,7 +131,7 @@ describe('Pool coin selection', () => {
     expect(c.form.value).toMatchObject({
       fallbackStratumURL: 'sha256.eu.mine.zpool.ca', fallbackStratumPort: 53333,
       fallbackStratumTLS: 1, fallbackStratumUser: '', fallbackStratumPassword: 'c=BTC',
-      fallbackStratumCoin: 0, fallbackStratumSuggestedDifficulty: 0
+      fallbackStratumCoin: 0, fallbackStratumSuggestedDifficulty: info.fallbackStratumSuggestedDifficulty
     });
     expect(c.form.invalid).toBe(true);
     expect(c.isZpool('fallbackStratum')).toBe(true);
@@ -124,7 +161,8 @@ describe('Pool coin selection', () => {
     expect(c.form.value).toMatchObject({
       fallbackStratumURL: 'stratum.bcmonster.com', fallbackStratumPort: 2224,
       fallbackStratumTLS: 0, fallbackStratumUser: '', fallbackStratumPassword: 'x',
-      fallbackStratumCoin: 7, fallbackStratumDecodeCoinbase: true
+      fallbackStratumCoin: 7, fallbackStratumDecodeCoinbase: true,
+      fallbackStratumSuggestedDifficulty: info.fallbackStratumSuggestedDifficulty
     });
     const saveButton: HTMLButtonElement = fixture.nativeElement.querySelector('button.btn-primary');
     expect(saveButton.disabled).toBe(true);

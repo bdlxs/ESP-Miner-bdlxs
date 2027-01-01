@@ -1,5 +1,6 @@
 #include <sys/time.h>
 #include <limits.h>
+#include <inttypes.h>
 
 #include "work_queue.h"
 #include "global_state.h"
@@ -35,10 +36,11 @@ void create_jobs_task(void *pvParameters)
         if (!GLOBAL_STATE->ASIC_TASK_MODULE.active_jobs || !GLOBAL_STATE->valid_jobs) abort();
     }
 
-    uint32_t difficulty = GLOBAL_STATE->pool_difficulty;
+    uint32_t logged_difficulty = 0;
+    int logged_interval_ms = 0;
     mining_notify *current_mining_notification = NULL;
     uint64_t extranonce_2 = 0;
-    int timeout_ms = ASIC_get_asic_job_frequency_ms(GLOBAL_STATE);
+    int timeout_ms = ASIC_get_asic_job_frequency_ms(GLOBAL_STATE, GLOBAL_STATE->version_mask);
 
     ESP_LOGI(TAG, "ASIC Job Interval: %d ms", timeout_ms);
     ESP_LOGI(TAG, "ASIC Ready!");
@@ -50,6 +52,10 @@ void create_jobs_task(void *pvParameters)
         if (timeout_ms < 0) timeout_ms = 0;
 
         if (new_mining_notification != NULL) {
+            // After a reconnection or an extranonce change the chip only has dead work:
+            // this job replaces it at once, even without clean_jobs.
+            const bool no_valid_work = current_mining_notification == NULL ||
+                current_mining_notification->work_epoch != new_mining_notification->work_epoch;
             if (current_mining_notification != NULL) {
                 STRATUM_V1_free_mining_notify(current_mining_notification);
             }
@@ -58,10 +64,9 @@ void create_jobs_task(void *pvParameters)
 
             current_mining_notification = new_mining_notification;
 
-            if (GLOBAL_STATE->new_set_mining_difficulty_msg) {
-                ESP_LOGI(TAG, "New pool difficulty %lu", GLOBAL_STATE->pool_difficulty);
-                difficulty = GLOBAL_STATE->pool_difficulty;
-                GLOBAL_STATE->new_set_mining_difficulty_msg = false;
+            if (current_mining_notification->work_difficulty != logged_difficulty) {
+                logged_difficulty = current_mining_notification->work_difficulty;
+                ESP_LOGI(TAG, "New pool difficulty %" PRIu32, logged_difficulty);
             }
 
             if (!ASIC_uses_fixed_jobs(GLOBAL_STATE) && GLOBAL_STATE->new_stratum_version_rolling_msg && GLOBAL_STATE->ASIC_initalized) {
@@ -70,9 +75,11 @@ void create_jobs_task(void *pvParameters)
                 GLOBAL_STATE->new_stratum_version_rolling_msg = false;
             }
 
-            extranonce_2 = 0;
+            // No reset: pools resend the same job with each new difficulty, and
+            // extranonce2 0 would redo work already done (duplicate shares). Any
+            // value is valid, and the job builder keeps only its low bytes.
 
-            if (!current_mining_notification->clean_jobs) {
+            if (!current_mining_notification->clean_jobs && !no_valid_work) {
                 continue;
             }
         } else {
@@ -83,9 +90,14 @@ void create_jobs_task(void *pvParameters)
         }
 
         // Generate and send job (either new work or incremented extranonce_2)
-        generate_work(GLOBAL_STATE, current_mining_notification, extranonce_2, difficulty);
+        generate_work(GLOBAL_STATE, current_mining_notification, extranonce_2, current_mining_notification->work_difficulty);
         extranonce_2++;
-        timeout_ms = ASIC_get_asic_job_frequency_ms(GLOBAL_STATE);
+        const int interval_ms = ASIC_get_asic_job_frequency_ms(GLOBAL_STATE, current_mining_notification->work_version_mask);
+        if (interval_ms != logged_interval_ms) {
+            logged_interval_ms = interval_ms;
+            ESP_LOGI(TAG, "ASIC Job Interval: %d ms (version mask %08" PRIx32 ")", interval_ms, current_mining_notification->work_version_mask);
+        }
+        timeout_ms = interval_ms;
     }
 }
 

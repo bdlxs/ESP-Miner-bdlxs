@@ -1,5 +1,5 @@
 # Firmware build shared by build.yml (push / pull request) and release.yml.
-# Same chain as the local build: ESP-IDF 6.1, Espressif Rust 1.100.0.0 (toolchain
+# Same chain as the local build: ESP-IDF 6.1.1, Espressif Rust 1.100.0.0 (toolchain
 # "axeos-esp"), AxeOS built with TypeScript 7 (ngp) and tested with Vitest.
 name: Firmware
 
@@ -10,13 +10,13 @@ permissions:
   contents: read
 
 env:
-  IDF_VERSION: v6.1
+  IDF_VERSION: v6.1.1
   RUST_ESP_VERSION: 1.100.0.0
   NODE_VERSION: 26.13.1
 
 jobs:
   firmware:
-    name: Firmware (ESP-IDF 6.1)
+    name: Firmware (ESP-IDF 6.1.1)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -107,7 +107,7 @@ jobs:
             --target-dir "${RUNNER_TEMP}/rust-fetch" --target xtensa-esp32s3-espidf \
             --release --locked --features fixed-jobs,asic-protocol -Zbuild-std=core
 
-      # --- ESP-IDF 6.1 ----------------------------------------------------------------
+      # --- ESP-IDF 6.1.1 ----------------------------------------------------------------
       - name: Cache ESP-IDF
         id: idf-cache
         uses: actions/cache@v6
@@ -137,20 +137,6 @@ jobs:
       - name: Upload firmware
         if: github.server_url == 'https://github.com'
         uses: actions/upload-artifact@v7
-        with:
-          name: firmware
-          if-no-files-found: error
-          path: |
-            build/esp-miner.bin
-            build/esp-miner.elf
-            build/www.bin
-            build/ota_data_initial.bin
-            build/bootloader/bootloader.bin
-            build/partition_table/partition-table.bin
-
-      - name: Upload firmware (Forgejo)
-        if: github.server_url != 'https://github.com'
-        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
         with:
           name: firmware
           if-no-files-found: error

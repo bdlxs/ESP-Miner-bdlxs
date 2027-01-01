@@ -84,7 +84,7 @@ uint16_t EMC2101_get_fan_speed(void)
 {
     uint8_t tach_lsb = 0, tach_msb = 0;
     uint16_t reading;
-    uint16_t RPM;
+    uint32_t RPM;
     esp_err_t err;
 
     err = i2c_bitaxe_register_read(emc2101_dev_handle, EMC2101_TACH_LSB, &tach_lsb, 1);
@@ -102,13 +102,15 @@ uint16_t EMC2101_get_fan_speed(void)
     // ESP_LOGI(TAG, "Raw Fan Speed = %02X %02X", tach_msb, tach_lsb);
 
     reading = tach_lsb | (tach_msb << 8);
+    // A glitched read can return 0: dividing by it would reset the miner.
+    if (reading == 0) return 0;
     RPM = 5400000 / reading;
 
     // ESP_LOGI(TAG, "Fan Speed = %d RPM", RPM);
     if (RPM == 82) {
         return 0;
     }
-    return RPM;
+    return RPM > UINT16_MAX ? UINT16_MAX : (uint16_t)RPM;
 }
 
 float EMC2101_get_external_temp(void)

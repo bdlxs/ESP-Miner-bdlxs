@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include "miner_diagnostics.h"
 #include "esp_log.h"
 #include "system.h"
@@ -46,6 +47,9 @@
 // Pools send a job at least every minute or so (public-pool: ≤ 62 s). A session
 // without any job for this long is stuck even if TCP keepalive still succeeds.
 #define POOL_SILENCE_TIMEOUT_MS (5 * 60 * 1000)
+// Until its first job, a pool that accepted the connection gets 30 s: a silent
+// one would otherwise hold the miner 5 minutes before failover (upstream #2164).
+#define POOL_SETUP_TIMEOUT_MS (30 * 1000)
 
 #define BUFFER_SIZE 1024
 
@@ -243,9 +247,9 @@ static esp_err_t resolve_stratum_address(const char *hostname, uint16_t port, st
     return ESP_OK;
 }
 
-static void set_socket_options(esp_transport_handle_t transport)
+static void set_socket_options(esp_transport_handle_t transport, tls_mode tls)
 {
-    int sock = esp_transport_get_socket(transport);
+    int sock = STRATUM_V1_transport_get_socket(transport, tls);
     if (sock >= 0) {
         // Set send and receive timeouts
         if (setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tcp_snd_timeout, sizeof(tcp_snd_timeout)) < 0) {
@@ -385,7 +389,7 @@ static void jobstore_reconnect_test(void *context)
 #endif
 
 #define HEARTBEAT_WAIT_MS 10000
-#define HEARTBEAT_MAX_LINE (64 * 1024)
+#define HEARTBEAT_MAX_LINE (256 * 1024) // As long as the longest line that a session accepts
 
 // The subscribe result also names "mining.notify", so a substring match would
 // succeed before the pool has authorized the worker or sent any job.
@@ -436,7 +440,8 @@ void stratum_primary_heartbeat(void * pvParameters)
 
     while (1)
     {
-        if (GLOBAL_STATE->SYSTEM_MODULE.is_using_fallback == false) {
+        // With the fallback chosen in the settings, the answer would be ignored.
+        if (!GLOBAL_STATE->SYSTEM_MODULE.is_using_fallback || GLOBAL_STATE->SYSTEM_MODULE.use_fallback_stratum) {
             vTaskDelay(10000 / portTICK_PERIOD_MS);
             continue;
         }
@@ -473,7 +478,7 @@ void stratum_primary_heartbeat(void * pvParameters)
             continue;
         }
 
-        set_socket_options(transport);
+        set_socket_options(transport, tls);
 
         int send_uid = 1;
         STRATUM_V1_subscribe(transport, send_uid++, GLOBAL_STATE->DEVICE_CONFIG.family.asic.name);
@@ -630,14 +635,17 @@ void stratum_task(void * pvParameters)
     int retry_attempts = 0;
     int retry_critical_attempts = 0;
 
-    xTaskCreateWithCaps(stratum_primary_heartbeat, "stratum primary heartbeat", 8192, pvParameters, 1, NULL, MALLOC_CAP_SPIRAM);
+    xTaskCreateWithCaps(stratum_primary_heartbeat, "stratum primary heartbeat", 12288, pvParameters, 1, NULL, MALLOC_CAP_SPIRAM);
 
     ESP_LOGI(TAG, "Opening connection to pool: %s:%d", stratum_url, port);
     while (1) {
-        if (!is_wifi_connected()) {
-            ESP_LOGI(TAG, "WiFi disconnected, attempting to reconnect...");
-            vTaskDelay(10000 / portTICK_PERIOD_MS);
-            continue;
+        // Resume as soon as Wi-Fi is back, with an IP address: an attempt before DHCP
+        // ends would count as a pool failure and could switch to the fallback.
+        if (!is_wifi_connected() || !GLOBAL_STATE->SYSTEM_MODULE.is_connected) {
+            ESP_LOGI(TAG, "WiFi disconnected, waiting for it...");
+            do {
+                vTaskDelay(pdMS_TO_TICKS(500));
+            } while (!is_wifi_connected() || !GLOBAL_STATE->SYSTEM_MODULE.is_connected);
         }
 
         if (retry_attempts >= MAX_RETRY_ATTEMPTS)
@@ -685,12 +693,12 @@ void stratum_task(void * pvParameters)
 
         tls = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_tls : GLOBAL_STATE->SYSTEM_MODULE.pool_tls;
         cert = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_cert : GLOBAL_STATE->SYSTEM_MODULE.pool_cert;
-        retry_critical_attempts = 0;
 
         esp_transport_handle_t session_transport = STRATUM_V1_transport_init(tls, cert);
         // Check if transport was initialized
         if(session_transport == NULL) {
             ESP_LOGE(TAG, "Transport initialization failed.");
+            retry_attempts++; // The other pool may not need what is missing here.
             if (++retry_critical_attempts > MAX_CRITICAL_RETRY_ATTEMPTS) {
                 ESP_LOGE(TAG, "Max retry attempts reached, restarting...");
                 esp_restart();
@@ -712,10 +720,10 @@ void stratum_task(void * pvParameters)
             continue;
         }
 
-        set_socket_options(session_transport);
+        set_socket_options(session_transport, tls);
         const bool fixed_session = ASIC_uses_fixed_jobs(GLOBAL_STATE);
         if (fixed_session) {
-            int sock = esp_transport_get_socket(session_transport);
+            int sock = STRATUM_V1_transport_get_socket(session_transport, tls);
             struct timeval short_timeout = {.tv_usec = 250000};
             if (sock >= 0) setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &short_timeout, sizeof(short_timeout));
         }
@@ -728,6 +736,7 @@ void stratum_task(void * pvParameters)
             case DISABLED:     tls_status = ""; break;
             case BUNDLED_CRT:  tls_status = " (TLS)"; break;
             case CUSTOM_CRT:   tls_status = " (TLS Cert)"; break;
+            case STRATUM_V2:   tls_status = " (Stratum V2)"; break;
             default:           tls_status = ""; break;
         }
 
@@ -747,6 +756,15 @@ void stratum_task(void * pvParameters)
 #endif
         stratum_reset_uid(GLOBAL_STATE);
         clean_queue_locked(GLOBAL_STATE, "connect");
+        // The previous pool's version mask must not apply: a pool that refuses version
+        // rolling sends none, and would reject every rolled share.
+        GLOBAL_STATE->version_mask = 0;
+        GLOBAL_STATE->new_stratum_version_rolling_msg = true;
+        // Until this pool sends mining.set_difficulty, the previous pool's value must
+        // not apply. Assume the difficulty this session suggests (never below what the
+        // ASIC reports): a job that arrives first then submits no low-difficulty shares.
+        const uint16_t asic_difficulty = GLOBAL_STATE->DEVICE_CONFIG.family.asic.difficulty;
+        GLOBAL_STATE->pool_difficulty = difficulty > asic_difficulty ? difficulty : asic_difficulty;
         GLOBAL_STATE->transport = session_transport;
         STRATUM_V1_initialize_buffer();
 #if CONFIG_BM1370_FIXED_JOBS
@@ -754,17 +772,22 @@ void stratum_task(void * pvParameters)
 #endif
 
         ///// Start Stratum Action
-        // mining.configure - ID: 1
-        STRATUM_V1_configure_version_rolling(session_transport, STRATUM_ID_CONFIGURE, &GLOBAL_STATE->version_mask);
-
-        // mining.subscribe - ID: 2
-        STRATUM_V1_subscribe(session_transport, STRATUM_ID_SUBSCRIBE, GLOBAL_STATE->DEVICE_CONFIG.family.asic.name);
+        // A setup line that cannot be sent leaves the session waiting for replies that
+        // never come: skip the session (its cleanup below still runs) and reconnect,
+        // counting toward the fallback switch.
+        // mining.configure - ID: 1, mining.subscribe - ID: 2
+        bool setup_sent =
+            STRATUM_V1_configure_version_rolling(session_transport, STRATUM_ID_CONFIGURE, &GLOBAL_STATE->version_mask) >= 0 &&
+            STRATUM_V1_subscribe(session_transport, STRATUM_ID_SUBSCRIBE, GLOBAL_STATE->DEVICE_CONFIG.family.asic.name) >= 0;
 
         char * username = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_user : GLOBAL_STATE->SYSTEM_MODULE.pool_user;
         const bool multipool = mining_pool_is_zpool_sha256(stratum_url);
-        const mining_network_t network = multipool ? MINING_NETWORK_AUTO : mining_network_resolve_pool(
+        // The decoder gets the setting before the address is read: with automatic
+        // selection it can still recognize a Peercoin job for a pool account name.
+        const mining_network_t coin_setting = multipool ? MINING_NETWORK_AUTO : mining_network_pool_default(
             session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_coin : GLOBAL_STATE->SYSTEM_MODULE.pool_coin,
-            username, stratum_url, port);
+            stratum_url, port);
+        const mining_network_t network = multipool ? MINING_NETWORK_AUTO : mining_network_resolve(coin_setting, username);
         const bool decode_coinbase = session_fallback ? GLOBAL_STATE->SYSTEM_MODULE.fallback_pool_decode_coinbase :
                                                       GLOBAL_STATE->SYSTEM_MODULE.pool_decode_coinbase;
         if (multipool) ESP_LOGI(TAG, "zpool SHA-256 session: chain selection is managed by the pool");
@@ -774,17 +797,23 @@ void stratum_task(void * pvParameters)
         const int authorize_message_id = 3;
 
         //mining.authorize - ID: 3
-        STRATUM_V1_authorize(session_transport, authorize_message_id, username, password);
+        setup_sent = setup_sent && STRATUM_V1_authorize(session_transport, authorize_message_id, username, password) >= 0;
+        if (!setup_sent) {
+            ESP_LOGE(TAG, "Failed to send Stratum setup, reconnecting...");
+            retry_attempts++;
+            stratum_close_connection(GLOBAL_STATE);
+        }
 
 #if CONFIG_BM1370_FIXED_JOBS
         int64_t partial_since_us = 0;
 #endif
         int64_t last_job_us = esp_timer_get_time();
-        while (1) {
+        int silence_timeout_ms = POOL_SETUP_TIMEOUT_MS;
+        while (setup_sent) {
             char *line;
-            if (esp_timer_get_time() - last_job_us > (int64_t)POOL_SILENCE_TIMEOUT_MS * 1000) {
+            if (esp_timer_get_time() - last_job_us > (int64_t)silence_timeout_ms * 1000) {
                 // Counts toward the fallback switch: retry_attempts is only reset by a job.
-                ESP_LOGE(TAG, "No job from the pool for %d s, reconnecting...", POOL_SILENCE_TIMEOUT_MS / 1000);
+                ESP_LOGE(TAG, "No job from the pool for %d s, reconnecting...", silence_timeout_ms / 1000);
                 retry_attempts++;
                 stratum_close_connection(GLOBAL_STATE);
                 break;
@@ -832,7 +861,8 @@ void stratum_task(void * pvParameters)
 
             if (stratum_api_v1_message.method == MINING_NOTIFY && stratum_api_v1_message.mining_notification) {
                 if (!mining_network_job_supported(network, stratum_api_v1_message.mining_notification->version)) {
-                    ESP_LOGE(TAG, "Unsupported DigiByte algorithm: select a SHA-256d pool port");
+                    ESP_LOGE(TAG, "Job for another %s algorithm (version %08" PRIx32 "): select a SHA-256d pool port",
+                             mining_network_params(network)->symbol, stratum_api_v1_message.mining_notification->version);
                     STRATUM_V1_free_mining_notify(stratum_api_v1_message.mining_notification);
                     retry_attempts++;
                     stratum_close_connection(GLOBAL_STATE);
@@ -841,10 +871,14 @@ void stratum_task(void * pvParameters)
                 GLOBAL_STATE->SYSTEM_MODULE.work_received++;
                 // A job proves the session works: setup replies alone do not.
                 last_job_us = receive_time_us;
+                silence_timeout_ms = POOL_SILENCE_TIMEOUT_MS;
                 retry_attempts = 0;
                 mining_notify *notification = stratum_api_v1_message.mining_notification;
                 const uint32_t ntime = notification->ntime;
                 const bool clean_jobs = notification->clean_jobs;
+                // mining.set_difficulty applies to the jobs that follow it, so a job
+                // keeps the difficulty in force when it arrived, not when it is used.
+                notification->work_difficulty = GLOBAL_STATE->pool_difficulty;
                 char logged_job_id[33];
                 int64_t invalidate_delay_us = -1;
 #if CONFIG_BM1370_FIXED_JOBS
@@ -861,7 +895,6 @@ void stratum_task(void * pvParameters)
                     }
                     notification->work_epoch = bm1370_jobs_epoch_locked();
                     notification->work_version_mask = GLOBAL_STATE->version_mask;
-                    notification->work_difficulty = GLOBAL_STATE->pool_difficulty;
                     notification->work_extranonce2_len = GLOBAL_STATE->extranonce_2_len;
                     notification->work_extranonce1 = GLOBAL_STATE->extranonce_str ? strdup(GLOBAL_STATE->extranonce_str) : NULL;
                     if (!notification->work_extranonce1 || !notification->job_id ||
@@ -883,7 +916,7 @@ void stratum_task(void * pvParameters)
                 }
                 // Decode before enqueue: the high-priority consumer can free a
                 // notification as soon as the next one arrives.
-                decode_mining_notification(GLOBAL_STATE, notification, username, network, decode_coinbase, multipool);
+                decode_mining_notification(GLOBAL_STATE, notification, username, coin_setting, decode_coinbase, multipool);
                 snprintf(logged_job_id, sizeof(logged_job_id), "%s", notification->job_id ? notification->job_id : "?");
                 queue_enqueue(&GLOBAL_STATE->stratum_queue, notification);
 #if CONFIG_BM1370_FIXED_JOBS
@@ -896,7 +929,6 @@ void stratum_task(void * pvParameters)
             } else if (stratum_api_v1_message.method == MINING_SET_DIFFICULTY) {
                 ESP_LOGI(TAG, "Set pool difficulty: %ld", stratum_api_v1_message.new_difficulty);
                 GLOBAL_STATE->pool_difficulty = stratum_api_v1_message.new_difficulty;
-                GLOBAL_STATE->new_set_mining_difficulty_msg = true;
             } else if (stratum_api_v1_message.method == MINING_SET_VERSION_MASK ||
                     stratum_api_v1_message.method == STRATUM_RESULT_VERSION_MASK) {
                 ESP_LOGI(TAG, "Set version mask: %08lx", stratum_api_v1_message.version_mask);
@@ -946,11 +978,24 @@ void stratum_task(void * pvParameters)
                 if (stratum_api_v1_message.response_success) {
                     ESP_LOGI(TAG, "setup message accepted");
                     if (stratum_api_v1_message.message_id == authorize_message_id) {
-                        if (difficulty > 0) STRATUM_V1_suggest_difficulty(session_transport, 4, difficulty);
+                        if (difficulty > 0) {
+                            // The ASIC only reports nonces at or above its own difficulty:
+                            // a lower pool difficulty would leave paid work unreported.
+                            STRATUM_V1_suggest_difficulty(session_transport, 4,
+                                                          difficulty < asic_difficulty ? asic_difficulty : difficulty);
+                        }
                         if (extranonce_subscribe) STRATUM_V1_extranonce_subscribe(session_transport, 5);
                     }
                 } else {
                     ESP_LOGE(TAG, "setup message rejected: %s", stratum_api_v1_message.error_str);
+                    // Without authorization or subscription the pool sends no job:
+                    // reconnect, counting toward the fallback switch (upstream #2164).
+                    if (stratum_api_v1_message.message_id == authorize_message_id ||
+                        stratum_api_v1_message.message_id == STRATUM_ID_SUBSCRIBE) {
+                        retry_attempts++;
+                        stratum_close_connection(GLOBAL_STATE);
+                        break;
+                    }
                 }
             }
 

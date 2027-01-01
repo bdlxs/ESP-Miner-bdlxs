@@ -21,7 +21,7 @@ Les commandes se lancent à la racine du dépôt. Les deux images OTA sont `esp-
 
 Principales différences avec la v2.13.2 :
 
-- **ESP-IDF 6.1** (GCC 15.2, C23), bootloader 6.1 et rollback OTA (une image qui ne démarre pas
+- **ESP-IDF 6.1.1** (GCC 15.2, C23), bootloader 6.1.1 et rollback OTA (une image qui ne démarre pas
   correctement revient à la précédente).
 - **Stratum durci** : parseur testé contre des messages de pool invalides, échappement JSON,
   difficulté fractionnaire, envois TCP complets, TCP_NODELAY, masque de version BIP-320.
@@ -35,7 +35,7 @@ Principales différences avec la v2.13.2 :
 CI GitHub (`.github/workflows`) :
 
 - **Build Firmware** (chaque push / pull request) : AxeOS (`npm ci`, tests Vitest, build
-  TypeScript 7), Rust Espressif 1.100.0.0, ESP-IDF 6.1, puis les tests PC
+  TypeScript 7), Rust Espressif 1.100.0.0, ESP-IDF 6.1.1, puis les tests PC
   (`tools/ci/host-tests.sh`, ASan/UBSan) dans Ubuntu 26.04. Le firmware est téléchargeable
   dans les artefacts du run.
 - **Release** (release GitHub publiée) : `esp-miner.bin`, `www.bin` et une image d'usine par

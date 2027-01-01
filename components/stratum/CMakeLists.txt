@@ -9,6 +9,9 @@ SRCS
     "cashaddr.c"
     "base58.c"
     "bitcoin_hash.c"
+    "sv2_noise.c"
+    "sv2_protocol.c"
+    "sv2_transport.c"
                     
 INCLUDE_DIRS
     "include"
@@ -18,6 +21,7 @@ REQUIRES
     "app_update"
     "esp_timer"
     "tcp_transport"
+    "libsecp256k1"
 )
 
 if(CONFIG_COINBASE_RUST OR CONFIG_BM1370_PROTOCOL_RUST OR CONFIG_BM1370_FIXED_JOBS)

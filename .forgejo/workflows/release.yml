@@ -1,0 +1,124 @@
+# Published release on GitHub or Forgejo (pre-release or release): builds the firmware once, then
+# attaches esp-miner.bin, www.bin (AxeOS OTA updates) and one factory image per board
+# (bootloader + partition table + board config + firmware + www).
+# Run manually (workflow_dispatch), it builds the same files as a run artifact and
+# publishes nothing.
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    uses: ./.forgejo/workflows/firmware.yml
+
+  assets:
+    name: Release assets
+    needs: firmware
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # actions/*-artifact v4 and later refuse to run outside github.com: Forgejo
+      # maintains compatible forks.
+      - name: Download firmware
+        if: github.server_url == 'https://github.com'
+        uses: actions/download-artifact@v8
+        with:
+          name: firmware
+          path: build
+
+      - name: Download firmware (Forgejo)
+        if: github.server_url != 'https://github.com'
+        uses: https://code.forgejo.org/forgejo/download-artifact@v4
+        with:
+          name: firmware
+          path: build
+
+      # Same versions as ESP-IDF 6.1. A virtual environment works on both forges:
+      # Forgejo runners use Debian images, for which setup-python has no build and whose
+      # system Python refuses pip install (PEP 668).
+      - name: Install esptool and NVS generator
+        run: |
+          if ! python3 -c 'import ensurepip' 2> /dev/null; then
+            sudo="$(command -v sudo || true)"
+            ${sudo} apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive ${sudo} apt-get install -y -qq --no-install-recommends python3-venv
+          fi
+          python3 -m venv "${RUNNER_TEMP}/venv"
+          echo "${RUNNER_TEMP}/venv/bin" >> "${GITHUB_PATH}"
+          "${RUNNER_TEMP}/venv/bin/pip" install -q esptool==5.6.0 esp-idf-nvs-partition-gen==0.1.9
+
+      - name: Factory images
+        env:
+          TAG: ${{ github.event.release.tag_name || format('test-{0}', github.sha) }}
+        run: |
+          # merge_bin.sh calls esptool.py; esptool 5 is run as a module.
+          esptool.py() { python -m esptool "$@"; }
+          export -f esptool.py
+          mkdir -p release
+          cp build/esp-miner.bin build/www.bin release/
+          for config in boards/config-[0-9]*.cvs; do
+            board="${config##*/config-}"; board="${board%.cvs}"
+            python -m esp_idf_nvs_partition_gen generate "${config}" config.bin 0x6000 > /dev/null
+            ./tools/firmware/merge_bin.sh -c "release/esp-miner-factory-${board}-${TAG}.bin"
+          done
+          ls -l release
+
+      - name: Upload artifact (manual run)
+        if: github.event_name != 'release' && github.server_url == 'https://github.com'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          if-no-files-found: error
+          path: release/*.bin
+
+      - name: Upload artifact (manual run, Forgejo)
+        if: github.event_name != 'release' && github.server_url != 'https://github.com'
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: release-assets
+          if-no-files-found: error
+          path: release/*.bin
+
+      - name: Upload to the release
+        if: github.event_name == 'release' && github.server_url == 'https://github.com'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "${TAG}" release/*.bin --clobber
+
+      # Forgejo has no gh: same upload through its API, replacing assets of the same
+      # name like --clobber. Outside pull requests the automatic token can write.
+      - name: Upload to the release (Forgejo)
+        if: github.event_name == 'release' && github.server_url != 'https://github.com'
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          repo_api="${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}"
+          auth="Authorization: token ${TOKEN}"
+          release_id="$(curl -fsS -H "${auth}" "${repo_api}/releases/tags/${TAG}" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')"
+          assets="${repo_api}/releases/${release_id}/assets"
+          existing="$(curl -fsS -H "${auth}" "${assets}")"
+          for file in release/*.bin; do
+            name="${file##*/}"
+            old_id="$(printf '%s' "${existing}" | python3 -c '
+          import json, sys
+          print(next((str(a["id"]) for a in json.load(sys.stdin) if a["name"] == sys.argv[1]), ""))
+          ' "${name}")"
+            if [ -n "${old_id}" ]; then
+              curl -fsS -X DELETE -H "${auth}" "${assets}/${old_id}"
+            fi
+            curl -fsS -H "${auth}" -F "attachment=@${file}" "${assets}?name=${name}" > /dev/null
+            echo "Uploaded ${name}"
+          done

@@ -17,6 +17,8 @@
 #include "freertos/task.h"
 #include "frequency_transition_bmXX.h"
 #include "pll.h"
+#include "asic_work.h"
+#include <inttypes.h>
 
 #include <math.h>
 #include <stdint.h>
@@ -28,6 +30,7 @@
 _Static_assert(sizeof(BM1370_job) == BM1370_JOB_PAYLOAD_SIZE, "BM1370 job wire layout changed");
 
 #define BM1370_CHIP_ID 0x1370
+#define BM1370_CORE_COUNT 128
 #define BM1370_CHIP_ID_RESPONSE_LENGTH 11
 
 #define TYPE_JOB 0x20
@@ -61,6 +64,7 @@ static task_result result;
 static int address_interval;
 #if CONFIG_BM1370_FIXED_JOBS
 static uint32_t current_version_mask;
+static uint16_t base_difficulty, chip_difficulty;
 static bool current_version_mask_valid;
 #endif
 
@@ -138,6 +142,15 @@ bool BM1370_send_hash_frequency(float target_freq)
     return true;
 }
 
+void BM1370_set_nonce_space(float frequency, uint16_t asic_count)
+{
+    const uint32_t hcn = asic_hash_counting_number(frequency, asic_count, BM1370_CORE_COUNT);
+    if (hcn == 0) return;
+    uint8_t cmd[6] = {0x00, 0x10, (uint8_t)(hcn >> 24), (uint8_t)(hcn >> 16), (uint8_t)(hcn >> 8), (uint8_t)hcn};
+    _send_BM1370((TYPE_CMD | GROUP_ALL | CMD_WRITE), cmd, 6, BM1370_SERIALTX_DEBUG);
+    ESP_LOGI(TAG, "Hash counting number %08" PRIX32 " (%g MHz)", hcn, frequency);
+}
+
 uint8_t BM1370_init(float frequency, uint16_t asic_count, uint16_t difficulty)
 {
     // set version mask
@@ -193,6 +206,9 @@ uint8_t BM1370_init(float frequency, uint16_t asic_count, uint16_t difficulty)
     uint8_t difficulty_mask[6];
     get_difficulty_mask(difficulty, difficulty_mask);
     _send_BM1370((TYPE_CMD | GROUP_ALL | CMD_WRITE), difficulty_mask, 6, BM1370_SERIALTX_DEBUG);    
+#if CONFIG_BM1370_FIXED_JOBS
+    base_difficulty = chip_difficulty = difficulty;
+#endif
 
     //Analog Mux Control -- not sent on S21 Pro?
     // unsigned char init12[11] = {0x55, 0xAA, 0x51, 0x09, 0x00, 0x54, 0x00, 0x00, 0x00, 0x03, 0x1D};
@@ -235,15 +251,7 @@ uint8_t BM1370_init(float frequency, uint16_t asic_count, uint16_t difficulty)
     //ramp up the hash frequency
     if (!do_frequency_transition(frequency, BM1370_send_hash_frequency)) return 0;
 
-    //register 10 is still a bit of a mystery. discussion: https://github.com/bitaxeorg/ESP-Miner/pull/167
-
-    // unsigned char set_10_hash_counting[6] = {0x00, 0x10, 0x00, 0x00, 0x11, 0x5A}; //S19k Pro Default
-    // unsigned char set_10_hash_counting[6] = {0x00, 0x10, 0x00, 0x00, 0x14, 0x46}; //S19XP-Luxos Default
-    // unsigned char set_10_hash_counting[6] = {0x00, 0x10, 0x00, 0x00, 0x15, 0x1C}; //S19XP-Stock Default
-    //unsigned char set_10_hash_counting[6] = {0x00, 0x10, 0x00, 0x00, 0x15, 0xA4}; //S21-Stock Default
-    unsigned char set_10_hash_counting[6] = {0x00, 0x10, 0x00, 0x00, 0x1E, 0xB5}; //S21 Pro-Stock Default
-    // unsigned char set_10_hash_counting[6] = {0x00, 0x10, 0x00, 0x0F, 0x00, 0x00}; //supposedly the "full" 32bit nonce range
-    _send_BM1370((TYPE_CMD | GROUP_ALL | CMD_WRITE), set_10_hash_counting, 6, BM1370_SERIALTX_DEBUG);
+    BM1370_set_nonce_space(frequency, asic_count);
 
     return chip_counter;
 }
@@ -278,6 +286,24 @@ int BM1370_set_max_baud(void)
 
 static uint8_t id = 0;
 
+#if CONFIG_BM1370_FIXED_JOBS
+// The chip hides nonces below its own difficulty. A pool that asks for less would be paid
+// for only part of the work: follow it down, to about 9 nonces per second at 1.2 TH/s.
+#define MIN_CHIP_DIFFICULTY 32
+
+static void follow_pool_difficulty(uint32_t pool_difficulty)
+{
+    uint16_t wanted = base_difficulty;
+    while (wanted > MIN_CHIP_DIFFICULTY && wanted > pool_difficulty) wanted /= 2;
+    if (wanted == chip_difficulty) return;
+    uint8_t mask[6];
+    get_difficulty_mask(wanted, mask);
+    if (!_send_BM1370(TYPE_CMD | GROUP_ALL | CMD_WRITE, mask, 6, BM1370_SERIALTX_DEBUG)) return;
+    chip_difficulty = wanted;
+    ESP_LOGI(TAG, "Chip difficulty %u (pool %" PRIu32 ")", (unsigned)wanted, pool_difficulty);
+}
+#endif
+
 void BM1370_send_work(void * pvParameters, bm_job * next_bm_job)
 {
 #if CONFIG_BM1370_PROTOCOL_BENCHMARK
@@ -310,6 +336,7 @@ void BM1370_send_work(void * pvParameters, bm_job * next_bm_job)
     }
     if (!current_version_mask_valid || current_version_mask != next_bm_job->version_mask)
         BM1370_set_version_mask(next_bm_job->version_mask);
+    follow_pool_difficulty(next_bm_job->pool_diff);
 #else
     if (GLOBAL_STATE->ASIC_TASK_MODULE.active_jobs[job.job_id] != NULL) {
         free_bm_job(GLOBAL_STATE->ASIC_TASK_MODULE.active_jobs[job.job_id]);

@@ -25,6 +25,7 @@ typedef void *esp_transport_handle_t;
 int esp_transport_read(esp_transport_handle_t, char *, int, int);
 int esp_transport_write(esp_transport_handle_t, const char *, int, int);
 int esp_transport_destroy(esp_transport_handle_t);
+int esp_transport_get_socket(esp_transport_handle_t);
 #define ERR_TCP_TRANSPORT_NO_MEM -2
 #define ERR_TCP_TRANSPORT_CONNECTION_FAILED -3
 #define ERR_TCP_TRANSPORT_CONNECTION_CLOSED_BY_FIN -4
@@ -38,7 +39,7 @@ void esp_transport_ssl_set_cert_data(esp_transport_handle_t, const char *, int);
         'esp_crt_bundle.h': 'void esp_crt_bundle_attach(void);\n',
         'esp_ota_ops.h': 'void esp_restart(void);\n',
         'esp_app_desc.h': 'typedef struct {char version[32];} esp_app_desc_t;\nconst esp_app_desc_t *esp_app_get_description(void);\n',
-        'esp_log.h': '#pragma once\n#define ESP_LOGD(t,...) ((void)(t))\n#define ESP_LOGI(t,...) ((void)(t))\n#define ESP_LOGW(t,...) ((void)(t))\n#define ESP_LOGE(t,...) ((void)(t))\n',
+        'esp_log.h': '#pragma once\n#define ESP_LOGD(t,...) ((void)(t))\n#define ESP_LOGI(t,...) ((void)(t))\n#define ESP_LOGW(t,...) ((void)(t))\n#define ESP_LOGE(t,...) ((void)(t))\n#define ESP_LOG_BUFFER_HEX(...) ((void)0)\n',
         'esp_system.h': '', 'system.h': '',
         'esp_timer.h': '#include <stdint.h>\nint64_t esp_timer_get_time(void);\n',
         'freertos/FreeRTOS.h': '#pragma once\n#define portTICK_PERIOD_MS 1\n#define pdMS_TO_TICKS(n) (n)\nvoid vTaskDelay(unsigned);\n',
@@ -65,7 +66,7 @@ typedef struct {
         target.write_text(content)
     binary = work / 'jobs'
     sources = ['tools/tests/bm1370_jobs_test.c', 'components/asic/bm1370_jobs.c',
-               'components/asic/bm1370.c', 'components/asic/bm1370_protocol.c',
+               'components/asic/bm1370.c', 'components/asic/asic_common.c', 'components/asic/pll.c', 'components/asic/bm1370_protocol.c',
                'components/asic/crc.c', 'components/stratum/mining.c', 'components/stratum/utils.c', 'components/stratum/bitcoin_hash.c',
                'components/stratum/stratum_api.c']
     subprocess.run([os.environ.get('CC', 'gcc'), '-std=gnu23', '-O1', '-g',

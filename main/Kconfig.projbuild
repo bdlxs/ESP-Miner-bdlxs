@@ -187,14 +187,14 @@ menu "Stratum Configuration"
 
     config STRATUM_DIFFICULTY
         int "Stratum default difficulty"
-        range 0 4294967296
+        range 0 65535
         default 1000
         help
             A starting difficulty to use with the pool.
 
     config FALLBACK_STRATUM_DIFFICULTY
         int "Fallback stratum default difficulty"
-        range 0 4294967296
+        range 0 65535
         default 1000
         help
             A starting difficulty to use with the fallback pool.
