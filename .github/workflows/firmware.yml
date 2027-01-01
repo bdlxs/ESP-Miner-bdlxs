@@ -1,5 +1,5 @@
 # Firmware build shared by build.yml (push / pull request) and release.yml.
-# Same chain as the local build: ESP-IDF 6.1, Espressif Rust 1.100.0.0 (toolchain
+# Same chain as the local build: ESP-IDF 6.1.1, Espressif Rust 1.100.0.0 (toolchain
 # "axeos-esp"), AxeOS built with TypeScript 7 (ngp) and tested with Vitest.
 name: Firmware
 
@@ -16,7 +16,7 @@ env:
 
 jobs:
   firmware:
-    name: Firmware (ESP-IDF 6.1)
+    name: Firmware (ESP-IDF 6.1.1)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -107,7 +107,7 @@ jobs:
             --target-dir "${RUNNER_TEMP}/rust-fetch" --target xtensa-esp32s3-espidf \
             --release --locked --features fixed-jobs,asic-protocol -Zbuild-std=core
 
-      # --- ESP-IDF 6.1 ----------------------------------------------------------------
+      # --- ESP-IDF 6.1.1 ----------------------------------------------------------------
       - name: Cache ESP-IDF
         id: idf-cache
         uses: actions/cache@v6
