@@ -12,6 +12,11 @@ import sys
 import tempfile
 import threading
 
+# First: a fresh checkout (CI) has neither the server nor managed_components.
+if len(sys.argv) < 2:
+    print('SKIPPED: needs the bdl-sv2 server, given as an argument')
+    sys.exit(0)
+
 root = Path(__file__).resolve().parents[1]
 stratum = root / 'components/stratum'
 cjson = next((root / 'managed_components').glob('espressif__cjson/cJSON'))
@@ -157,7 +162,4 @@ def main(gateway):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 2:
-        print('SKIPPED: needs the bdl-sv2 server, given as an argument')
-        sys.exit(0)
     main(sys.argv[1])
